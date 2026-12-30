@@ -72,8 +72,8 @@ export function makeService(db) {
   const profileOf = (pid) => j(patientRow(pid).profile);
   const adhOf = (diary) => adherence(diary.map((r) => ({ ts: r.ts, doses_taken: r.doses_taken, doses_planned: r.doses_planned })));
 
-  function analysisOf(pid, sppvrList = sppvrOf(pid), profile = profileOf(pid), rx = activeRx(pid)) {
-    return analyze(sppvrList[0] || null, { profile, history: sppvrList.slice(1), rx });
+  function analysisOf(pid, sppvrList = sppvrOf(pid), profile = profileOf(pid), rx = activeRx(pid), gad7 = scalesOf(pid).gad7) {
+    return analyze(sppvrList[0] || null, { profile, history: sppvrList.slice(1), gad7, rx });
   }
 
   // ---------- алерты ----------
@@ -215,7 +215,7 @@ export function makeService(db) {
     const sppvrList = sppvrOf(pid);
     const diary = diaryOf(pid);
     const rx = activeRx(pid);
-    const an = analysisOf(pid, sppvrList, profile, rx);
+    const an = analysisOf(pid, sppvrList, profile, rx, scales.gad7);
     const dx = profile.dx && profile.dx.code ? profile.dx : null;   // только диагноз, установленный врачом
     const drug = checkDrug('aviandr', profile, meds, dx);
     const advice = aviandrAdvice({ drug, dx, profile, cur: sppvrList[0] || null, pathway: an.pathway });
@@ -267,7 +267,7 @@ export function makeService(db) {
       const oa = openAlerts(pid);
       const diary = diaryOf(pid, 30);
       const rx = activeRx(pid);
-      const an = analysisOf(pid, sp, profile, rx);
+      const an = analysisOf(pid, sp, profile, rx, scales.gad7);
       const ref = evaluateReferral(referralCtx(pid, { profile, scales, sppvrList: sp, rx }));
       const worst = oa.reduce((m, a) => Math.max(m, RANK[a.severity] || 0), 0);
       const state = an.state === 'red' ? 3 : worst;

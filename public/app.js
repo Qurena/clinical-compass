@@ -375,7 +375,7 @@ function sppvrBlock() {
       ${st.reason ? `<p class="small" style="margin:4px 0">${esc(st.reason)}</p>` : ''}
       <ul class="list">${(st.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>
       ${st.behavior ? `<p class="small muted">${esc(st.behavior)}</p>` : ''}
-      ${st.resp ? `<p class="small">Динамика: ${st.resp.baseline} → ${st.resp.latest}. Решение о дозе принимает врач.</p>` : ''}</div>`;
+      ${st.resp ? `<p class="small">Динамика ${st.resp.key === 'gad7' ? 'GAD-7' : 'PHQ-9'}: ${st.resp.baseline} → ${st.resp.latest}. Решение о дозе принимает врач.</p>` : ''}</div>`;
   }
   const nd = a.non_drug.length ? `<h3>Немедикаментозно</h3><ul class="list">${a.non_drug.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   const prevA = c.summary && c.summary.prev_answers;
