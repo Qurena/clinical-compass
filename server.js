@@ -105,7 +105,7 @@ export function createApp(dbPath) {
         // недоставленные алерты уходят сразу при подключении
         for (const a of db.prepare('SELECT a.* FROM alerts a JOIN patients p ON p.user_id=a.patient_id WHERE p.doctor_id=? AND a.delivered_ts IS NULL AND a.ack_ts IS NULL').all(user.id)) {
           db.prepare('UPDATE alerts SET delivered_ts=? WHERE id=?').run(Date.now(), a.id);
-          on({ type: 'alert', alert: { id: a.id, patient_id: a.patient_id, severity: a.severity, title: a.title, details: a.details, created_ts: a.created_ts } });
+          on({ type: 'alert', alert: { id: a.id, patient_id: a.patient_id, severity: a.severity, title: a.title, details: a.details, created_ts: a.created_ts, repeat_ts: a.repeat_ts } });
         }
         const ping = setInterval(() => res.write(': ping\n\n'), 20000);
         req.on('close', () => { svc.bus.off(ch, on); clearInterval(ping); });

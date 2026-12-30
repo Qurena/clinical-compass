@@ -77,12 +77,22 @@ export function makeService(db) {
   }
 
   // ---------- алерты ----------
-  function raiseAlerts(pid, hits) {
+  // repeat: новые данные пациента повторили ещё не принятый красный сигнал. Вторая запись не создаётся,
+  // но врач снова получает сигнал, а срок принятия отсчитывается заново.
+  function raiseAlerts(pid, hits, { repeat = false } = {}) {
     const created = [];
     const p = patientRow(pid);
     for (const h of hits) {
-      const dup = db.prepare('SELECT id FROM alerts WHERE patient_id=? AND rule_id=? AND ack_ts IS NULL').get(pid, h.rule_id);
-      if (dup) continue;
+      const dup = db.prepare('SELECT id, created_ts FROM alerts WHERE patient_id=? AND rule_id=? AND ack_ts IS NULL').get(pid, h.rule_id);
+      if (dup) {
+        if (repeat && h.severity === 'red') {
+          const ts = Date.now();
+          db.prepare('UPDATE alerts SET repeat_ts=?, details=?, escalated=0 WHERE id=?').run(ts, h.details, dup.id);
+          audit(db, null, 'alert_repeated', `patient:${pid}`, `alert:${dup.id} ${h.rule_id}: ${h.details}`);
+          bus.emit(`doctor:${p.doctor_id}`, { type: 'alert', alert: { id: dup.id, patient_id: pid, patient_name: p.name, severity: h.severity, title: h.title, details: h.details, actions: h.actions, created_ts: dup.created_ts, repeat_ts: ts } });
+        }
+        continue;
+      }
       const t0 = Date.now();
       const info = db.prepare('INSERT INTO alerts(patient_id,rule_id,severity,title,details,actions,created_ts) VALUES (?,?,?,?,?,?,?)')
         .run(pid, h.rule_id, h.severity, h.title, h.details, JSON.stringify(h.actions), t0);
@@ -139,7 +149,7 @@ export function makeService(db) {
   // Эскалация: красный алерт без подтверждения дольше дедлайна
   function checkEscalation(now = Date.now()) {
     const limit = (Number(process.env.ESCALATE_SEC) || RULES.escalation.ack_deadline_sec) * 1000;
-    const rows = db.prepare("SELECT a.*, p.doctor_id FROM alerts a JOIN patients p ON p.user_id=a.patient_id WHERE a.severity='red' AND a.ack_ts IS NULL AND a.escalated=0 AND a.created_ts < ?").all(now - limit);
+    const rows = db.prepare("SELECT a.*, p.doctor_id FROM alerts a JOIN patients p ON p.user_id=a.patient_id WHERE a.severity='red' AND a.ack_ts IS NULL AND a.escalated=0 AND COALESCE(a.repeat_ts, a.created_ts) < ?").all(now - limit);
     for (const a of rows) {
       db.prepare('UPDATE alerts SET escalated=1 WHERE id=?').run(a.id);
       audit(db, null, 'alert_escalated', `patient:${a.patient_id}`, `alert:${a.id} не подтверждён врачом в срок`);
@@ -280,7 +290,7 @@ export function makeService(db) {
         on_therapy: !!rx, adherence: adhOf(diary).pct, referral: ref.level,
         color: ['none', 'yellow', 'orange', 'red'][state],
         lastMessage: db.prepare("SELECT MAX(id) AS id FROM messages WHERE patient_id=? AND from_role='patient' AND ts >= COALESCE((SELECT MIN(ts) FROM audit WHERE action='seed'),0)").get(pid).id,
-        open_alerts: oa.map((a) => ({ id: a.id, severity: a.severity, title: a.title, created_ts: a.created_ts, escalated: !!a.escalated }))
+        open_alerts: oa.map((a) => ({ id: a.id, severity: a.severity, title: a.title, created_ts: a.created_ts, repeat_ts: a.repeat_ts, escalated: !!a.escalated }))
       };
     }).sort((a, b) => (RANK[b.color] || 0) - (RANK[a.color] || 0) || b.open_alerts.length - a.open_alerts.length);
   }
@@ -412,7 +422,7 @@ export function makeService(db) {
     db.prepare('INSERT INTO scale_results(patient_id,scale,answers,total,band,ts) VALUES (?,?,?,?,?,?)').run(pid, scaleId, JSON.stringify(answers), res.total, res.band, ts);
     audit(db, pid, 'scale_submitted', `patient:${pid}`, `${scaleId}=${res.total}`);
     const hits = evaluateAlerts({ scales: scalesOf(pid), diary: [], events: {}, fresh: scaleId, activeRx: !!activeRx(pid) });
-    const ids = raiseAlerts(pid, hits);
+    const ids = raiseAlerts(pid, hits, { repeat: true });
     notifyResult(pid, SCALES[scaleId].name);
     rec('scale_submit', Math.round((performance.now() - t0) * 10) / 10);
     return { ...res, alert: ids.length > 0 };
@@ -450,7 +460,7 @@ export function makeService(db) {
       audit(db, pid, 'sppvr_partial_safety', `patient:${pid}`, 'Ответ на пункт 9 сохранён; остальные вопросы не завершены.');
       const cur = { ...scored, ts: Date.now() };
       const hits = evaluateAlerts({ scales: scalesOf(pid), sppvr: cur, profile: profileOf(pid), diary: [], events: {}, fresh: 'sppvr', activeRx: !!activeRx(pid) });
-      raiseAlerts(pid, hits);
+      raiseAlerts(pid, hits, { repeat: true });
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     notifyResult(pid, 'Незавершённый опросник');
@@ -490,7 +500,7 @@ export function makeService(db) {
     audit(db, pid, 'sppvr_submitted', `patient:${pid}`, `PHQ-9=${r.phq9 ?? 'н/д'} HADS-A=${r.hads_a ?? 'н/д'} ИКСО=${r.quality.score ?? 'н/д'}${elapsed !== null ? ' t=' + elapsed + 'с' : ''}; шкалы ${SPPVR.version}`);
     const cur = sppvrOf(pid, 1)[0];
     const hits = evaluateAlerts({ scales: scalesOf(pid), sppvr: cur, profile: profileOf(pid), diary: [], events: {}, fresh: 'sppvr', activeRx: !!activeRx(pid) });
-    raiseAlerts(pid, hits);
+    raiseAlerts(pid, hits, { repeat: true });
     response = { ok: true, elapsed_sec: elapsed, alert: hits.some((h) => h.severity === 'red') || openAlerts(pid).some((a) => a.severity === 'red'), safety_question: !!r.flags.suicidal, retry_suggested: r.flags.quality_low };
     if (token) {
       const extra = { ...j(inserted.extra), submission_token: token, submission_response: response };
@@ -592,7 +602,7 @@ export function makeService(db) {
     audit(db, pid, 'clinical_submitted', `patient:${pid}`, `поля: ${Object.keys(input).filter((k) => CLIN_KEYS.includes(k) || k === 'meds').join(',')}; неизвестные сведения: ${d.unknown_data ? 'да' : 'нет'}`);
     const cur = sppvrOf(pid, 1)[0];
     const hits = evaluateAlerts({ scales: scalesOf(pid), sppvr: cur, profile, diary: [], events: {}, fresh: 'clinical', activeRx: !!activeRx(pid) });
-    const ids = raiseAlerts(pid, hits);
+    const ids = raiseAlerts(pid, hits, { repeat: true });
     notifyResult(pid, 'Сведения о здоровье');
     return { ok: true, alert: hits.some((h) => h.severity === 'red') && ids.length > 0, unknown_data: d.unknown_data };
   }
@@ -607,13 +617,13 @@ export function makeService(db) {
       .run(pid, Date.now(), clamp(d.mood, 0, 10), clamp(d.anxiety, 0, 10), clamp(d.sleep_hours, 0, 24), taken, planned, JSON.stringify(se), d.note ? String(d.note).slice(0, 1000) : null);
     audit(db, pid, 'diary_submitted', `patient:${pid}`, null);
     const hits = evaluateAlerts({ scales: scalesOf(pid), diary: diaryOf(pid, 30), events: { adverse: se, diary: true }, activeRx: !!rx });
-    return { alert: raiseAlerts(pid, hits).length > 0 };
+    return { alert: raiseAlerts(pid, hits, { repeat: true }).length > 0 };
   }
 
   function sos(pid) {
     const hits = evaluateAlerts({ scales: scalesOf(pid), diary: [], events: { sos: true }, activeRx: !!activeRx(pid) });
     audit(db, pid, 'sos', `patient:${pid}`, null);
-    return { alert: raiseAlerts(pid, hits).length > 0 };
+    return { alert: raiseAlerts(pid, hits, { repeat: true }).length > 0 };
   }
 
   function postMessage(pid, role, text) {

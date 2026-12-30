@@ -88,6 +88,7 @@ export function openDb(path = process.env.DB_PATH || 'data/compass.db') {
   addCol('sppvr_results', 'extra', 'TEXT');           // JSON: время по пунктам, клинический блок C1–C12
   addCol('alerts', 'action_ts', 'INTEGER');           // действие врача (action_taken) отдельно от «принято»
   addCol('alerts', 'action_note', 'TEXT');
+  addCol('alerts', 'repeat_ts', 'INTEGER');           // последнее повторение непринятого красного сигнала
   return db;
 }
 
