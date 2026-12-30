@@ -8,10 +8,13 @@ import { SCALES, SPPVR, SPPVR_TOTAL, DRUGS, RULES, T, scoreScale, scoreSppvr, de
 import { analyze, aviandrAdvice } from './protocol.js';
 
 import { gameOf } from './game.js';
+import { makeRegimen } from './regimen.js';
+import { identify } from './medpairs.js';
+import { day, offset } from '../public/card-template.js';
 const DAY = 86400000;
 const j = (s) => JSON.parse(s);
 const RANK = { red: 3, orange: 2, yellow: 1 };
-const CONFIG_FILES = ['sppvr.json', 'plans.json', 'ddi.json', 'drug_names.json', 'drug_aviandr.json', 'rules.json', 'scales.json'];
+const CONFIG_FILES = ['sppvr.json', 'plans.json', 'ddi.json', 'med_pairs.json', 'library.json', 'drug_names.json', 'drug_aviandr.json', 'rules.json', 'scales.json'];
 const confDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'config');
 
 // Версия конфигурации: хэш справочников (КР, инструкция, взаимодействия, правила). Пишется в журнал решений.
@@ -30,17 +33,22 @@ export function makeService(db) {
   const configVersion = createHash('sha256').update(Object.values(hashes).join('')).digest('hex').slice(0, 10);
   const timings = { recommendation: [], alert_delivery: [], scale_submit: [], sppvr_fill: [] };
   const rec = (k, v) => { timings[k].push(v); if (timings[k].length > 500) timings[k].shift(); };
+  const regimen = makeRegimen(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS alert_settings (doctor_id INTEGER NOT NULL REFERENCES users(id), rule_id TEXT NOT NULL, enabled INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY (doctor_id, rule_id));
+    CREATE TABLE IF NOT EXISTS brief(pid INTEGER,d INTEGER,answer TEXT,note TEXT,PRIMARY KEY(pid,d));`);
   const starts = new Map(); // pid -> время начала заполнения СППВР (серверное)
 
   const patientRow = (pid) => db.prepare('SELECT p.*, u.name, u.login FROM patients p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?').get(pid);
 
   function bootstrapAlerts() {
     audit(db, null, 'config_loaded', 'system', JSON.stringify({ version: configVersion, ...hashes }));
+    regimen.init();
+    checkDiaryGaps();
     const ids = db.prepare('SELECT user_id FROM patients').all().map((r) => r.user_id);
     for (const pid of ids) {
       const rx = activeRx(pid);
       if (!rx) continue;
-      const hits = evaluateAlerts({ scales: { phq9: [], gad7: [] }, diary: diaryOf(pid, 30), events: { diary: true }, activeRx: true });
+      const hits = evaluateAlerts({ scales: { phq9: [], gad7: [] }, diary: diaryOf(pid, 30), events: { diary: true }, activeRx: true, settings: settingsFor(pid) });
       raiseAlerts(pid, hits);
     }
   }
@@ -85,6 +93,7 @@ export function makeService(db) {
     for (const h of hits) {
       const dup = db.prepare('SELECT id, created_ts FROM alerts WHERE patient_id=? AND rule_id=? AND ack_ts IS NULL').get(pid, h.rule_id);
       if (dup) {
+        if (h.rule_id.startsWith('med_pair')) db.prepare('UPDATE alerts SET details=? WHERE id=?').run(h.details, dup.id);
         if (repeat && h.severity === 'red') {
           const ts = Date.now();
           db.prepare('UPDATE alerts SET repeat_ts=?, details=?, escalated=0 WHERE id=?').run(ts, h.details, dup.id);
@@ -158,6 +167,51 @@ export function makeService(db) {
     return rows.length;
   }
 
+  // ---------- настройки сигналов и пропуски дневника ----------
+  const CONFIGURABLE = RULES.alert_rules.filter((r) => r.configurable);
+  function alertSettings(doctorId) {
+    const saved = Object.fromEntries(db.prepare('SELECT * FROM alert_settings WHERE doctor_id=?').all(doctorId).map((r) => [r.rule_id, r]));
+    return CONFIGURABLE.map((r) => ({ id: r.id, name: r.setting, note: r.source || null, enabled: saved[r.id] ? !!saved[r.id].enabled : true, days: saved[r.id] ? saved[r.id].days : r.params.days, default_days: r.params.days }));
+  }
+  const settingsFor = (pid) => Object.fromEntries(alertSettings(patientRow(pid).doctor_id).map((x) => [x.id, x]));
+  function saveAlertSettings(doctorId, list) {
+    if (!Array.isArray(list) || !list.length || !list.every((x) => x && CONFIGURABLE.some((r) => r.id === x.id) && typeof x.enabled === 'boolean' && Number.isInteger(x.days) && x.days >= 2 && x.days <= 14)) return { error: 'bad_settings' };
+    for (const x of list) db.prepare('INSERT OR REPLACE INTO alert_settings VALUES (?,?,?,?)').run(doctorId, x.id, x.enabled ? 1 : 0, x.days);
+    audit(db, doctorId, 'alert_settings', 'system', JSON.stringify(list.map(({ id, enabled, days }) => ({ id, enabled, days }))));
+    checkDiaryGaps();
+    return { ok: true, settings: alertSettings(doctorId) };
+  }
+
+  const dmy = (d) => new Date(d * DAY).toISOString().slice(0, 10).split('-').reverse().join('.');
+  /** Полных дней без полной или короткой записи. null: дневник ещё не начат. */
+  function diaryGap(pid, now = Date.now()) {
+    const ts = db.prepare('SELECT MAX(ts) t FROM diary WHERE patient_id=? AND ts<=?').get(pid, now).t;
+    const short = db.prepare('SELECT MAX(d) d FROM brief WHERE pid=? AND d<=?').get(pid, day(now)).d;
+    if (ts === null && short === null) return null;
+    const last = Math.max(ts === null ? -Infinity : day(ts), short ?? -Infinity);
+    return { days: Math.max(0, day(now) - last - 1), last };
+  }
+  // Один пропуск — один сигнал: после принятия он не создаётся заново, пока пациент не сделает новую запись
+  function checkDiaryGaps(now = Date.now()) {
+    for (const { user_id: pid } of db.prepare('SELECT user_id FROM patients').all()) {
+      const gap = diaryGap(pid, now);
+      if (!gap || !gap.days) continue;
+      if (db.prepare("SELECT 1 FROM alerts WHERE patient_id=? AND rule_id='missed_diary' AND created_ts>=?").get(pid, (gap.last + 1) * DAY - offset)) continue;
+      raiseAlerts(pid, evaluateAlerts({ scales: { phq9: [], gad7: [] }, events: { diary_gap: gap.days, diary_last: dmy(gap.last) }, settings: settingsFor(pid) }));
+    }
+  }
+  function closeDiaryGap(pid) {
+    const t = Date.now();
+    const r = db.prepare("UPDATE alerts SET ack_ts=?, ack_note='Закрыт автоматически: пациент снова ведёт дневник' WHERE patient_id=? AND rule_id='missed_diary' AND ack_ts IS NULL").run(t, pid);
+    if (r.changes) audit(db, null, 'alert_autoclosed', `patient:${pid}`, 'missed_diary');
+  }
+  const dailyOf = (pid) => { const out = new Map(); for (const r of diaryOf(pid, 60)) if (!out.has(day(r.ts))) out.set(day(r.ts), { d: day(r.ts), anxiety: r.anxiety, sleep_hours: r.sleep_hours }); return [...out.values()]; };
+  // Сочетания проверяются только для средств, которые пациент сейчас добавил
+  function pairAlerts(pid, names) {
+    const pairs = regimen.doctorView(pid, day(Date.now()), day(Date.now())).pairs.found.filter((x) => x.meds.some((m) => names.includes(m)));
+    return raiseAlerts(pid, evaluateAlerts({ scales: { phq9: [], gad7: [] }, events: { pairs } }));
+  }
+
   // ---------- контексты ----------
   // Данные для рекомендации по лекарству не сверены: неполный список лекарств, неизвестные сведения или подтверждённый диагноз без сверки списка
   function medsUnverified(profile, last) {
@@ -215,6 +269,9 @@ export function makeService(db) {
     };
   }
 
+  // Ингибитор МАО, который пациент убрал из списка меньше 14 дней назад, остаётся в проверке, пока врач не сверит список
+  const stoppedMaoi = (pid) => regimen.recentlyStopped(pid, 14).map((m) => ({ name: `${m.name} (пациент отметил отмену ${dmy(day(m.stopped_ts))})`, ...medClasses(m.name) })).filter((m) => m.classes.includes('maoi'));
+
   // ---------- карточка врача ----------
   function buildCard(pid) {
     const t0 = performance.now();
@@ -227,7 +284,7 @@ export function makeService(db) {
     const rx = activeRx(pid);
     const an = analysisOf(pid, sppvrList, profile, rx, scales.gad7);
     const dx = profile.dx && profile.dx.code ? profile.dx : null;   // только диагноз, установленный врачом
-    const drug = checkDrug('aviandr', profile, meds, dx);
+    const drug = checkDrug('aviandr', profile, profile.exam && profile.exam.meds_reconciled ? meds : [...meds, ...stoppedMaoi(pid)], dx);
     const advice = aviandrAdvice({ drug, dx, profile, cur: sppvrList[0] || null, pathway: an.pathway });
     const ex = profile.exam || {};
     // Жёсткий стоп только по проверенному ИМАО-противопоказанию; остальное — предупреждения, решение врача с обоснованием
@@ -249,6 +306,7 @@ export function makeService(db) {
       scales, sppvr: sppvrList.slice(0, 12), analysis: an, clinical: sppvrList[0] && sppvrList[0].clinical ? { raw: sppvrList[0].clinical, derived: sppvrList[0].cd, ts: sppvrList[0].ts } : null,
       summary: summaryOf(pid, sppvrList, scales, diary),
       diary,
+      regimen: regimen.doctorView(pid, day(Date.now()) - regimen.WINDOW + 1, day(Date.now())),
       adherence: adhOf(diary),
       adverse_events: Object.entries(adverse).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       prescriptions: db.prepare('SELECT * FROM prescriptions WHERE patient_id=? ORDER BY started_ts DESC').all(pid),
@@ -396,7 +454,7 @@ export function makeService(db) {
     const meds = j(patientRow(pid).meds);
     const c = medClasses(n);
     meds.push({ name: n, classes: c.classes, known: c.known });
-    db.prepare('UPDATE patients SET meds=? WHERE user_id=?').run(JSON.stringify(meds), pid);
+    regimen.setMeds(pid, meds, 'doctor');
     audit(db, doctorId, 'med_added', `patient:${pid}`, `${n}; классы: ${c.classes.join(',') || 'не найден в справочнике'}`);
     return { known: c.known, classes: c.classes };
   }
@@ -404,7 +462,7 @@ export function makeService(db) {
     const meds = j(patientRow(pid).meds);
     if (!meds[idx]) return false;
     const [m] = meds.splice(idx, 1);
-    db.prepare('UPDATE patients SET meds=? WHERE user_id=?').run(JSON.stringify(meds), pid);
+    regimen.setMeds(pid, meds, 'doctor');
     audit(db, doctorId, 'med_removed', `patient:${pid}`, m.name);
     return true;
   }
@@ -522,11 +580,14 @@ export function makeService(db) {
   });
   // Список для проверки взаимодействий: внесённое врачом сохраняется, сообщённое пациентом собирается заново
   function reportedMeds(p, c) {
-    const meds = j(p.meds).filter((m) => m.source !== 'patient');
+    // Записи из раздела «Лекарства и БАДы» анкета не стирает, а отменённые там средства не возвращает
+    const meds = j(p.meds).filter((m) => m.source !== 'patient' || m.regimen);
+    const has = (n) => meds.some((x) => x.regimen && x.base.toLowerCase() === n.toLowerCase());
     for (const m of c.meds || []) {
+      if (m.name && (has(m.name) || regimen.stoppedAfter(p.user_id, m.name, c.meds_ts || c.ts))) continue;
       if (!m.name) { meds.push({ name: 'Название неизвестно' + (m.purpose ? ` (${m.purpose})` : ''), classes: [], known: false, source: 'patient' }); continue; }
       const cl = medClasses(m.name);
-      meds.push({ name: m.name + (m.dose ? ' ' + m.dose : ''), classes: cl.classes, known: cl.known, source: 'patient', ...(m.via ? { via: m.via } : {}) });
+      meds.push({ name: m.name + (m.dose ? ' ' + m.dose : ''), base: m.name, dose: m.dose, classes: cl.classes, known: cl.known, source: 'patient', ...(m.via ? { via: m.via } : {}) });
     }
     if (['dont_know_name', 'dont_remember', 'discuss'].includes(c.meds_status) && !(c.meds || []).length) meds.push({ name: 'Приём лекарств сообщён, названия неизвестны', classes: [], known: false, source: 'patient' });
     return meds;
@@ -543,7 +604,9 @@ export function makeService(db) {
     const fresh = (Array.isArray(input) ? input : []).slice(0, 20).map((m) => cleanMed(m || {})).filter((m) => m.name);
     if (!fresh.length) return { error: 'empty' };
     const c = { ...cur.clinical, meds_status: 'taking', ts: Date.now() };
-    const old = c.meds || [];
+    // отменённое в разделе «Лекарства и БАДы» не возвращается вместе со старыми ответами
+    const old = (c.meds || []).filter((m) => !m.name || !regimen.stoppedAfter(pid, m.name, cur.clinical.meds_ts || cur.clinical.ts));
+    c.meds_ts = c.ts;
     const same = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
     const named = [...old.filter((m) => m.name && !fresh.some((f) => same(f, m))), ...fresh];
     const nameless = old.filter((m) => !m.name);
@@ -551,7 +614,8 @@ export function makeService(db) {
     const d = deriveClinical(c);
     const extra = { ...j(row.extra), clinical: c };
     db.prepare('UPDATE sppvr_results SET extra=?, flags=? WHERE id=?').run(JSON.stringify(extra), JSON.stringify({ ...j(row.flags), unknown_data: d.unknown_data }), row.id);
-    db.prepare('UPDATE patients SET meds=? WHERE user_id=?').run(JSON.stringify(reportedMeds(patientRow(pid), c)), pid);
+    regimen.setMeds(pid, reportedMeds(patientRow(pid), c), 'patient');
+    pairAlerts(pid, fresh.map((m) => m.name));
     audit(db, pid, 'patient_meds_added', `patient:${pid}`, `${fresh.map((m) => m.name + (m.via ? ' [фото]' : '')).join('; ')}; список полный: ${complete === true ? 'да' : 'не подтверждено'}`);
     notifyResult(pid, 'Список лекарств');
     return { ok: true, meds_unknown: d.meds_unknown };
@@ -580,7 +644,8 @@ export function makeService(db) {
     }
     if ('meds' in input && Array.isArray(input.meds)) {
       c.meds = input.meds.slice(0, 20).map(cleanMed);
-    }
+      c.meds_ts = Date.now();
+    } else c.meds_ts = prev.meds_ts || prev.ts;
     for (const k of ['adverse_text', 'mania_text', 'other_text']) if (typeof input[k] === 'string') c[k] = input[k].slice(0, 500);
     c.ts = Date.now();
     const extra = row.extra ? j(row.extra) : {};
@@ -598,7 +663,9 @@ export function makeService(db) {
     profile.conditions = [...new Set([...(profile.conditions || []), ...d.conditions])];
     profile.reported = { by: 'patient', ts: c.ts };
     const meds = reportedMeds(p, c);
-    db.prepare('UPDATE patients SET profile=?, meds=? WHERE user_id=?').run(JSON.stringify(profile), JSON.stringify(meds), pid);
+    db.prepare('UPDATE patients SET profile=? WHERE user_id=?').run(JSON.stringify(profile), pid);
+    regimen.setMeds(pid, meds, 'patient');
+    if ('meds' in input) pairAlerts(pid, (c.meds || []).map((m) => m.name).filter(Boolean));
     audit(db, pid, 'clinical_submitted', `patient:${pid}`, `поля: ${Object.keys(input).filter((k) => CLIN_KEYS.includes(k) || k === 'meds').join(',')}; неизвестные сведения: ${d.unknown_data ? 'да' : 'нет'}`);
     const cur = sppvrOf(pid, 1)[0];
     const hits = evaluateAlerts({ scales: scalesOf(pid), sppvr: cur, profile, diary: [], events: {}, fresh: 'clinical', activeRx: !!activeRx(pid) });
@@ -616,8 +683,83 @@ export function makeService(db) {
     db.prepare('INSERT INTO diary(patient_id,ts,mood,anxiety,sleep_hours,doses_taken,doses_planned,side_effects,note) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(pid, Date.now(), clamp(d.mood, 0, 10), clamp(d.anxiety, 0, 10), clamp(d.sleep_hours, 0, 24), taken, planned, JSON.stringify(se), d.note ? String(d.note).slice(0, 1000) : null);
     audit(db, pid, 'diary_submitted', `patient:${pid}`, null);
-    const hits = evaluateAlerts({ scales: scalesOf(pid), diary: diaryOf(pid, 30), events: { adverse: se, diary: true }, activeRx: !!rx });
+    closeDiaryGap(pid);
+    if (d.intake && typeof d.intake === 'object') for (const [id, n] of Object.entries(d.intake).slice(0, 40)) regimen.mark(pid, id, n);
+    const hits = evaluateAlerts({ scales: scalesOf(pid), diary: diaryOf(pid, 30), daily: dailyOf(pid), events: { adverse: se, diary: true, missed_meds: regimen.missedInRow(pid, 1) }, activeRx: !!rx, settings: settingsFor(pid) });
     return { alert: raiseAlerts(pid, hits, { repeat: true }).length > 0 };
+  }
+
+  /** Раздел «Лекарства и БАДы»: пациент ведёт список и отмечает приём. */
+  function patientRegimen(pid, b = {}) {
+    if (b.action === 'intake') {
+      const r = regimen.mark(pid, b.id, b.taken);
+      if (r.error) return r;
+      raiseAlerts(pid, evaluateAlerts({ scales: { phq9: [], gad7: [] }, events: { missed_meds: regimen.missedInRow(pid, 1) }, settings: settingsFor(pid) }));
+      return { ok: true, regimen: regimen.patientView(pid) };
+    }
+    const meds = regimen.medsOf(pid), same = (a, n) => (a.base || a.name).toLowerCase() === n.toLowerCase();
+    if (b.action === 'update') {
+      const r = regimen.update(pid, b, 'patient');
+      if (r.error) return r;
+    } else if (b.action === 'add') {
+      const n = regimen.clean(b);
+      if (!n.name) return { error: 'empty' };
+      if (meds.length >= 30) return { error: 'too_many' };
+      if (activeRx(pid) && identify(n.name).some((x) => x.inn === 'маритупирдин')) return { error: 'aviandr' };
+      if (meds.some((m) => same(m, n.name))) return { error: 'exists' };
+      const cl = medClasses(n.name);
+      regimen.setMeds(pid, [...meds, { ...n, name: n.name + (n.dose ? ' ' + n.dose : ''), base: n.name, classes: cl.classes, known: cl.known, source: 'patient', regimen: true }], 'patient');
+      pairAlerts(pid, [n.name]);
+    } else if (b.action === 'stop') {
+      const it = regimen.own(pid, b.id);
+      if (!it) return { error: 'not_found' };
+      regimen.setMeds(pid, meds.filter((m) => !same(m, it.name)), 'patient');
+    } else return { error: 'bad_action' };
+    if (b.action !== 'update') {
+      // состав изменился: прежняя сверка списка врачом больше не действует
+      const profile = profileOf(pid);
+      if (profile.exam && profile.exam.meds_reconciled) {
+        profile.exam.meds_reconciled = false;
+        db.prepare('UPDATE patients SET profile=? WHERE user_id=?').run(JSON.stringify(profile), pid);
+      }
+    }
+    audit(db, pid, 'patient_regimen', `patient:${pid}`, `${b.action}: ${b.name || b.id}`.slice(0, 200));
+    notifyResult(pid, 'Лекарства и БАДы');
+    return { ok: true, regimen: regimen.patientView(pid) };
+  }
+
+  /** Всё, что кроме дневника входит в дашборд и сводку за период [start, end] (дни МСК). */
+  function periodExtras(pid, start, end) {
+    const lo = start * DAY - offset, hi = (end + 1) * DAY - offset, within = (r) => r.ts >= lo && r.ts < hi;
+    const sc = scalesOf(pid);
+    const tests = [
+      { key: 'gad7', name: 'GAD-7', max: 21, rows: sc.gad7 }, { key: 'phq9', name: 'PHQ-9', max: 27, rows: sc.phq9 },
+      { key: 'sppvr', name: 'PHQ-9 в опроснике СППВР', max: 27, rows: sppvrOf(pid).filter((s) => !s.partial && s.phq9 !== null).map((s) => ({ ts: s.ts, total: s.phq9, band: s.bands.phq9 })) }
+    ].map((t) => ({ ...t, rows: t.rows.filter(within).map(({ ts, total, band }) => ({ ts, total, band })).reverse() }));
+    const alerts = db.prepare('SELECT rule_id,severity,title,details,created_ts AS ts,ack_ts FROM alerts WHERE patient_id=? AND created_ts>=? AND created_ts<? ORDER BY created_ts DESC').all(pid, lo, hi);
+    const reg = regimen.doctorView(pid, start, end);
+    // В документ для карты уходят только распознанные названия: свободный текст пациента может содержать личные сведения
+    const label = (name) => { const d = identify(name); return d.length ? d.map((x) => x.inn[0].toUpperCase() + x.inn.slice(1)).join(' + ') : null; };
+    const rx = db.prepare("SELECT started_ts,stopped_ts FROM prescriptions WHERE patient_id=? AND started_ts<? AND (stopped_ts IS NULL OR stopped_ts>=?) ORDER BY started_ts DESC LIMIT 1").get(pid, hi, lo) || null;
+    return {
+      tests, alerts, rx,
+      regimen: { ...reg, items: reg.items.map((x) => ({ ...x, label: label(x.name) })), log: reg.log.map((x) => ({ ...x, label: label(x.name) })) },
+      messages: db.prepare("SELECT COUNT(*) c FROM messages WHERE patient_id=? AND from_role='patient' AND ts>=? AND ts<?").get(pid, lo, hi).c,
+      short: db.prepare('SELECT COUNT(*) c FROM brief WHERE pid=? AND d>=? AND d<=?').get(pid, start, end).c
+    };
+  }
+
+  // Уведомления пациента: что стоит сделать сегодня. Новые сообщения врача показывает сам кабинет.
+  function noticesOf(pid, reg, scales) {
+    const out = [], gap = diaryGap(pid);
+    if (gap && gap.days) out.push({ go: 'diary', text: gap.days === 1 ? 'Вчера не было записи в дневнике' : `Нет записей в дневнике, дней: ${gap.days}` });
+    const planned = reg.items.filter((x) => x.per_day && !x.prn), open = planned.filter((x) => x.today === null), names = (a) => a.map((x) => x.name).join(', ');
+    if (open.length) out.push({ go: 'regimen', text: `Отметьте приём сегодня: ${names(open)}` });
+    const unset = reg.items.filter((x) => !x.per_day && !x.prn);
+    if (unset.length) out.push({ go: 'regimen', text: `Укажите, как часто принимаете: ${names(unset)}` });
+    if (reg.nameless) out.push({ go: 'regimen', text: 'У одного из лекарств не указано название' });
+    for (const id of Object.keys(SCALES)) if (scales[id][0] && Date.now() - scales[id][0].ts > 14 * DAY) out.push({ go: id, text: `Пора повторить опросник ${SCALES[id].name}` });
+    return out;
   }
 
   function sos(pid) {
@@ -644,11 +786,14 @@ export function makeService(db) {
     const red = openAlerts(pid).filter((a) => a.severity === 'red');
     const last = db.prepare("SELECT * FROM alerts WHERE patient_id=? AND severity='red' ORDER BY created_ts DESC LIMIT 1").get(pid);
     const doctor = db.prepare('SELECT name, specialty FROM users WHERE id=?').get(p.doctor_id);
+    const reg = regimen.patientView(pid);
     const safety = red.length ? { status: red[0].ack_ts ? 'acknowledged' : 'delivered' } : (last && Date.now() - last.created_ts < DAY && last.ack_ts ? { status: 'acknowledged' } : null);
     return {
       name: p.name,
       sex: (j(p.profile) || {}).sex || null,
       doctor,
+      regimen: reg,
+      notices: red.length ? [] : noticesOf(pid, reg, scales),
       game: gameOf({ sppvr: db.prepare("SELECT COUNT(*) c FROM sppvr_results WHERE patient_id=? AND COALESCE(json_extract(extra,'$.partial'),0)=0").get(pid).c, scale: Object.values(scales).reduce((a, x) => a + x.length, 0) }, diaryOf(pid, 400).map((r) => r.ts)),
       therapy: rx ? { drug: DRUGS[rx.drug].name, regimen: DRUGS[rx.drug].dosing.regimen, started_ts: rx.started_ts } : null,
       sppvr: {
@@ -701,7 +846,7 @@ export function makeService(db) {
     };
   }
 
-  return { recordAdvice, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit,
+  return { recordAdvice, patientRegimen, periodExtras, alertSettings, saveAlertSettings, checkDiaryGaps, closeDiaryGap, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit,
     submitScale, sppvrStart, submitEarlySafety, submitSppvr, submitClinical, addPatientMeds, submitDiary, sos, postMessage, patientHome, ackAlert, markRead, checkEscalation, metrics, raiseAlerts, openAlerts, activeRx, scalesOf, sppvrOf, diaryOf, analysisOf, configVersion };
 }
 

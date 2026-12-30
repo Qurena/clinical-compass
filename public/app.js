@@ -12,6 +12,9 @@ import {doctorSummaryHTML} from './doctor-summary.js?v=1';
 import {createAlertSound} from './alert-sound.js?v=1';
 import {createDemoSession, isFresh} from './demo-session.js?v=1';
 import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
+import {medsFold, noticesHTML, bindTake, takeChips, regimenPage, doctorMeds} from './regimen.js';
+import {period} from './period.js';
+import {library, alertSettings} from './library.js';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -100,6 +103,7 @@ function renderLogin(msg) {
     ${profile('anna','Пациент','Анна Соколова · первое заполнение')}
     <details><summary>Другие пациенты</summary>
     ${profile('maria','Мария Кузнецова','Повторный приём')}
+    ${profile('sergey','Сергей Новиков','Несколько лекарств и БАДы')}
     ${profile('igor','Игорь Волков','Тревога, неизвестные лекарства')}
     ${profile('pavel','Павел Беляев','Депрессия и соматические жалобы')}
     ${profile('daria','Дарья Орлова','Сигнал безопасности')}</details>
@@ -237,12 +241,14 @@ function drawDoctor() {
     </button>`;
   }).join('');
   app.innerHTML = `<div class="topbar"><div class="brand">${LOGO}<span>Клинический компас</span></div><span class="grow"></span><span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
-      ${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="guide">Как пользоваться</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
-    <div class="doc ${D.mobileCard?'focused-case':''}"><aside class="plist" id="patients"><h2>Пациенты на приёме</h2>${items}</aside><main id="main"></main></div>`;
+      ${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="guide">Как пользоваться</button><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
+    <div class="doc ${D.mobileCard?'focused-case':''}"><aside class="plist" id="patients"><h2>Пациенты на приёме</h2>${items}<button class="btn" id="library">Медицинская база</button></aside><main id="main"></main></div>`;
   $('.topbar').after(notices);
   paintLive();
   $('#alert-sound').onclick = async () => { const ok = await doctorAlertSound.enable(); $('#alert-sound').hidden=ok; $('#audio-state').textContent=ok?'Звук сигналов включён':'Звук недоступен'; if(!ok)toast('Звук недоступен','info'); };
   app.querySelectorAll('[data-pid]').forEach((b) => (b.onclick = async () => { if(D.sel!==Number(b.dataset.pid))$('#main').inert=true; D.sel = Number(b.dataset.pid); D.tab='overview'; D.mobileCard=true; D.examOpen=false; D.showRaw=false; await loadCard(); drawDoctor(); if(matchMedia("(max-width:900px)").matches) $("#main").scrollIntoView(); else window.scrollTo(0,0); }));
+  $('#library').onclick = () => library(api);
+  $('#alert-settings').onclick = (e) => { e.target.closest('details').open = false; alertSettings(api, async () => { await refreshList(); if (D.sel) await loadCard(); keepInputs(drawDoctor); }); };
   $('#exit-doctor').onclick = logout; $('#mt').onclick = showMetrics; $('#pilot-report').onclick=e=>{e.target.closest('details').open=false;pilot.report(api)};
   drawCard();
   if(!D.card) $('.doc').classList.remove('focused-case');
@@ -292,7 +298,7 @@ function drawCard() {
   const p = c.patient;
   main.dataset.patient=p.id;
   const unread = D.list.find(row=>row.id===p.id)?.lastMessage > Number(localStorage.getItem('seen-'+p.id)||0);
-  const tabs = [['overview', 'Приём'], ['dynamics', 'Динамика'], ['chat', 'Чат'], ['journal', 'История']]
+  const tabs = [['overview', 'Приём'], ['period', 'Дашборд'], ['meds', 'Лекарства'], ['dynamics', 'Динамика'], ['chat', 'Чат'], ['journal', 'История']]
     .map(([k, t]) => `<button class="tab ${D.tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${D.tab===k}">${t}${k==='chat' && unread && D.tab!=='chat' ? ' · новое' : ''}</button>`).join('');
   const dx = p.profile.dx;
   main.innerHTML = `<a class="return-list" href="#patients">↑ Все пациенты</a><div class="card"><div class="row spread"><div><h1 style="font-size:21px">${esc(p.name)}</h1>
@@ -303,7 +309,7 @@ function drawCard() {
     <div class="tabs">${tabs}</div><div id="tabbody"></div>`;
   $('.return-list').onclick=()=>{D.mobileCard=false;$('.doc').classList.remove('focused-case');};
   main.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { const old=$('.tab.on')?.getBoundingClientRect();D.tab = b.dataset.tab; drawCard();tabSwitch(old); }));
-  if (D.tab === 'overview') drawOverview(); else if (D.tab === 'dynamics') drawDynamics(); else if (D.tab === 'chat') drawChat(); else drawJournal();
+  if (D.tab === 'overview') drawOverview(); else if (D.tab === 'period') drawPeriod(); else if (D.tab === 'meds') $('#tabbody').innerHTML = doctorMeds(c); else if (D.tab === 'dynamics') drawDynamics(); else if (D.tab === 'chat') drawChat(); else drawJournal();
   for(const [id,value] of caseDrafts.get(p.id)||[]){
     const field=main.querySelector('#'+id);
     if(field)field.value=value;
@@ -612,6 +618,15 @@ function openRxDialog() {
   (need ? $('#rx-reason') : $('#rx-go')).focus();
 }
 
+function drawPeriod() {
+  const c = D.card, el = $('#tabbody');
+  period(el, c, { api, lineChart, marks: MARKS, active: () => D.card === c && D.tab === 'period', toCard(from, to) {
+    D.tab = 'overview'; drawCard();
+    const [a, b] = document.querySelectorAll('.period-tools input');
+    a.value = from; b.value = to; $('.mis-open').click(); $('.period-tools').scrollIntoView({ block: 'start' });
+  } });
+}
+
 function drawDynamics() {
   const c = D.card, el = $('#tabbody');
   const series = (k) => [...c.scales[k]].reverse().map((s) => ({ ts: s.ts, total: s.total }));
@@ -703,6 +718,9 @@ async function patientApp(me) {
     if (P.view !== 'home') return;
     const prev = JSON.stringify([P.home.safety && P.home.safety.status, P.home.messages.length]);
     await loadHome();
+    const letters = P.home.messages.filter((m) => m.from_role === 'doctor' && !m.system).length;
+    if (P.letters !== undefined && letters > P.letters && P.section !== 'messages') toast('Новое сообщение врача', 'info');
+    P.letters = letters;
     if(P.home.safety&&P.section!=='today'&&JSON.stringify([P.home.safety.status,P.home.messages.length])!==prev)P.section='today';
     if (P.view==='home' && JSON.stringify([P.home.safety && P.home.safety.status, P.home.messages.length]) !== prev) {
       const focused=document.activeElement?.id==='ct';
@@ -758,6 +776,7 @@ function drawPatient() {
   if (P.view === 'c7') return drawC7();
   if (P.view === 'clin') return drawClin();
   if (P.view === 'meds') return drawMeds();
+  if (P.view === 'regimen') return drawRegimen();
   if (P.view === 'safety') return drawSafety();
   if (P.view === 'scale') return drawScale();
   if (P.view === 'result') return drawResult();
@@ -792,7 +811,6 @@ function drawPHome() {
   const row = (attr, name, hint) => `<button class="qrow" ${attr}><span><b>${esc(name)}</b><small>${esc(hint)}</small></span><i>›</i></button>`;
   const more = (cta && cta[0] === 'data-sppvr' ? '' : row('data-sppvr', 'Опросник СППВР', `${h.sppvr.total} вопросов, отвечайте в своём темпе`))
     + (h.sppvr.history && h.sppvr.history.length && !h.sppvr.clinical_done ? row('data-clin', 'О здоровье и лекарствах', 'по желанию, помогает врачу') : '')
-    + (h.sppvr.clinical_done ? row('data-meds', 'Добавить лекарство', 'по фото упаковки или вручную') : '')
     + h.scales.filter((s) => !(cta && cta[0] === `data-scale="${s.id}"`)).map((s) => row(`data-scale="${s.id}"`, s.name, s.purpose)).join('')
     + (g.diary_today ? row('data-diary', 'Ещё одна запись', 'Сегодня дневник уже заполнен') : '');
   const th = h.therapy ? `<details class="fold therapy-fold"><summary>Моя терапия</summary><div class="fold-b"><b>${esc(h.therapy.drug)}</b><div class="small muted">${esc(h.therapy.regimen)}</div>
@@ -809,6 +827,7 @@ function drawPHome() {
     ${P.diarySaved && !h.safety ? '<p class="card all-done" role="status">Дневник сохранён в демо</p>' : !cta && !h.safety ? '<p class="card all-done" role="status">Все задания на сегодня выполнены</p>' : ''}
     ${diaryLink ? '<button class="btn diary-link" data-diary>Заполнить дневник</button>' : ''}
     ${!h.safety && h.pilot ? pilot.quick(h.pilot) : ''}
+    ${h.safety ? '' : noticesHTML(h.notices)}${medsFold(h.regimen, P.medsOpen)}
     ${more ? `<details class="fold"><summary>${g.diary_today ? 'Дневник и опросы' : 'Другие опросы'}</summary><div class="fold-b">${more}</div></details>` : ''}
     <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="small muted" style="margin:0 0 8px">${esc(h.doctor.name)}, ${esc(h.doctor.specialty)}. Тестовый чат. Используйте вымышленные данные.</p>
       <div class="chat" id="chat">${msgs || '<p class="muted small">Здесь можно написать врачу</p>'}</div>
@@ -825,9 +844,22 @@ function drawPHome() {
   $('#lo').onclick = logout;
   app.querySelectorAll('[data-clin]').forEach((b) => (b.onclick = () => { P.clinFrom = 'home'; P.view = 'clin'; P.cstep = 0; P.clin = {}; drawPatient(); }));
   const sp = app.querySelector('[data-sppvr]'); if (sp) app.querySelectorAll('[data-sppvr]').forEach((b) => (b.onclick = () => { P.view = 'intro'; drawPatient(); }));
-  app.querySelectorAll('[data-scale]').forEach((b) => (b.onclick = () => { P.view = 'scale'; P.sc = b.dataset.scale; P.step = 0; P.answers = []; drawPatient(); }));
-  app.querySelectorAll('[data-meds]').forEach((b) => (b.onclick = () => openMeds('home')));
-  app.querySelectorAll('[data-diary]').forEach((b) => (b.onclick = () => { P.view = 'diary'; P.diary ??= { mood: 5, anxiety: 5, sleep_hours: 7, doses_taken: h.therapy ? null : 0, side_effects: [], note: '' }; drawPatient(); }));
+  const openScale = (id) => { P.view = 'scale'; P.sc = id; P.step = 0; P.answers = []; drawPatient(); };
+  app.querySelectorAll('[data-scale]').forEach((b) => (b.onclick = () => openScale(b.dataset.scale)));
+  const openRegimen = () => { P.view = 'regimen'; drawPatient(); };
+  const bindMeds = () => {
+    const box = $('.meds-fold');
+    box.ontoggle = () => { P.medsOpen = box.open; };
+    box.querySelector('[data-regimen]').onclick = openRegimen;
+    bindTake(box, api, toast, async (reg) => {
+      h.regimen = reg; box.outerHTML = medsFold(reg, true); bindMeds();
+      if (await loadHome() && P.view === 'home') { const n = $('.notices'), html = P.home.safety ? '' : noticesHTML(P.home.notices); if (n) n.outerHTML = html; bindNotices(); }
+    });
+  };
+  const bindNotices = () => app.querySelectorAll('[data-notice]').forEach((b) => (b.onclick = () => { const go = b.dataset.notice; if (go === 'regimen') openRegimen(); else if (go === 'diary') openDiary(); else openScale(go); }));
+  const openDiary = () => { P.view = 'diary'; P.diary ??= { mood: 5, anxiety: 5, sleep_hours: 7, doses_taken: h.therapy ? null : 0, side_effects: [], note: '' }; drawPatient(); };
+  app.querySelectorAll('[data-diary]').forEach((b) => (b.onclick = openDiary));
+  bindMeds(); bindNotices();
   const chatField = $('#ct');
   chatField.value = P.messageDraft || '';
   chatField.oninput = () => { P.messageDraft = chatField.value; };
@@ -1041,6 +1073,11 @@ function drawClin() {
   $('#cnext').onclick = () => { if (!last) { P.cstep++; window.scrollTo(0,0); return drawClin(); } send(); };
   if($('#cskip'))$('#cskip').onclick = send;
 }
+function drawRegimen() {
+  regimenPage(app, { P, api, toast, tools: readingButton + themeSwitch(),
+    home: async () => { await loadHome(); P.view = 'home'; drawPatient(); window.scrollTo(0, 0); },
+    photo: () => openMeds('regimen'), clarify: () => openMeds('home') });
+}
 // Лекарства по фото упаковки. Название предлагает система, подтверждает пациент; проверку взаимодействий видит врач.
 function openMeds(from) {
   P.mp = { from, items: [], stage: 'pick', found: [], all: null, run: 0 };
@@ -1069,6 +1106,7 @@ function drawMeds() {
     <p class="small muted">Не меняйте и не отменяйте лекарства самостоятельно: список сначала проверит врач.</p></div>`;
   $('#back').onclick = () => closeMeds(m.from);
   const add = (x) => {
+    if (m.from === 'regimen') { P.reg = { ...P.reg, draft: { ...(P.reg && P.reg.draft), ...x } }; return closeMeds('regimen'); }
     m.items = [...m.items.filter((y) => y.name.toLowerCase() !== x.name.toLowerCase()), x];
     m.stage = 'pick'; m.draft = null; m.all = null; drawMeds();
   };
@@ -1175,6 +1213,7 @@ function drawDiary() {
     <div class="card"><label for="mood"><b>Настроение:</b> <span id="mv">${d.mood}</span> из 10</label><input type="range" id="mood" min="0" max="10" value="${d.mood}">
       <label for="anx"><b>Тревога:</b> <span id="av">${d.anxiety}</span> из 10</label><input type="range" id="anx" min="0" max="10" value="${d.anxiety}">
       <label for="slp"><b>Сон прошлой ночью:</b> <span id="sv">${d.sleep_hours}</span> ч</label><input type="range" id="slp" min="0" max="14" step="0.5" value="${d.sleep_hours}"></div>
+    ${h.regimen.items.some((x) => x.per_day && !x.prn) ? `<div class="card" id="diary-meds"><b>Другие лекарства и БАДы сегодня</b> <span class="muted small">по желанию</span>${h.regimen.items.filter((x) => x.per_day && !x.prn).map((x) => takeChips(x, d.intake?.[x.id] ?? x.today)).join('')}</div>` : ''}
     ${h.therapy ? `<div class="card"><b>Принято доз сегодня (${esc(h.therapy.drug)})</b><div class="chips">${[0, 1, 2].map((n) => `<button type="button" class="chip ${d.doses_taken === n ? 'on' : ''}" aria-pressed="${d.doses_taken === n}" data-dose="${n}">${n} из 2</button>`).join('')}</div></div>` : ''}
     <div class="card"><b style="color:var(--crit)">⚠ Срочные симптомы</b><div class="chips">${h.severe_events.map((s) => chip(s, true)).join('')}</div>
       <details class="other-symptoms" ${d.side_effects.some(x=>!h.severe_events.includes(x))?'open':''}><summary>Другие жалобы <span id="selected-count"></span></summary><div class="chips">${[...h.side_effects.common, ...h.side_effects.uncommon.slice(0, 5)].map((s) => chip(s)).join('')}</div></details></div>
@@ -1190,6 +1229,7 @@ function drawDiary() {
   }
   updateCount();
   app.querySelectorAll('[data-se]').forEach((b) => (b.onclick = () => { const s = b.dataset.se; d.side_effects = d.side_effects.includes(s) ? d.side_effects.filter((x) => x !== s) : [...d.side_effects, s]; b.setAttribute('aria-pressed',String(b.classList.toggle('on'))); updateCount(); }));
+  app.querySelectorAll('[data-take]').forEach((b) => (b.onclick = () => { (d.intake ??= {})[b.dataset.take] = Number(b.dataset.n); app.querySelectorAll(`[data-take="${b.dataset.take}"]`).forEach((x) => x.setAttribute('aria-pressed', String(x.classList.toggle('on', x === b)))); }));
   app.querySelectorAll('[data-dose]').forEach((b) => (b.onclick = () => { d.doses_taken = Number(b.dataset.dose); app.querySelectorAll('[data-dose]').forEach((x) => x.setAttribute('aria-pressed',String(x.classList.toggle('on', x === b)))); }));
   $('#save').onclick = async () => {
     const sv = $('#save'); if (sv.disabled) return;
@@ -1237,9 +1277,12 @@ document.addEventListener('click',e=>{
     ['#rawtoggle > summary','Ответы по вопросам','Раскройте раздел, чтобы увидеть исходные ответы.'],
     ['#examd > summary','Осмотр и диагноз','Здесь можно внести результаты осмотра.'],
     ['#vclose','Итог приёма','При необходимости оставьте заметку. Завершайте приём только после проверки карты.'],
+    ['[data-tab=period]','Дашборд','Выберите период: дневник, опросники, лекарства и сигналы собраны вместе.'],
+    ['[data-tab=meds]','Лекарства','Здесь регулярность приёма, изменения состава и сочетания лекарств с БАДами.'],
     ['[data-tab=dynamics]','Динамика','Сравните результаты опросов и записи дневника по датам.'],
     ['[data-tab=chat]','Чат','Здесь можно прочитать сообщения пациента и ответить.'],
     ['[data-tab=journal]','История','Здесь собраны действия и решения по этому пациенту.'],
+    ['#library','Медицинская база','Краткие выписки из рекомендаций и нормативных документов со ссылками.'],
     ['.return-list','Все пациенты','Вернитесь к списку, чтобы открыть другую карту.'],
     ['.doctor-account .menu > summary','Апробация','В меню выберите «Апробация». Здесь можно оценить кабинет и скачать статистику.'],
     ['#exit-doctor','Смена роли','Выйдите из кабинета врача, чтобы выбрать другую роль.']
@@ -1252,6 +1295,7 @@ document.addEventListener('click',e=>{
     ['#brief > summary','Сегодня тяжело','Можно оставить короткую отметку. Опрос остаётся доступен.'],
     ['.fold:has(.qrow) > summary',$('.fold:has(.qrow) > summary')?.textContent,$('.qrow[data-diary]')?'Добавьте запись за сегодня или пройдите опрос.':'Раскройте список и выберите опрос.'],
     ['.fold:has(#cf) > summary','Связь с врачом','Это тестовый чат. Пишите только вымышленные данные.'],
+    ['.meds-fold > summary','Лекарства и БАДы','Отмечайте приём и ведите список. Врач увидит изменения.'],
     ['#sos','Срочный сигнал','Сигнал тестовый. При угрозе жизни звоните 112.'],
     ['#benefit > summary','Скидка · демо','Один день — один зачёт. Скидка условная.'],
     ['#new-entry','История','Добавьте запись за сегодня. Прошлые дни можно открыть в календаре.'],

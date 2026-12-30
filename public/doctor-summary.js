@@ -26,7 +26,9 @@ export function doctorSummaryHTML(c) {
   ].filter(Boolean).join(' · ') : '';
   const messages = (c.messages || []).filter((m) => m.from_role === 'patient' && !m.system && m.ts > since).sort((a,b) => b.ts-a.ts).slice(0,2);
   const messageRows = messages.map((m) => `<li><time>${esc(date(m.ts))}</time> «${esc(m.text)}»</li>`).join('');
-  const gaps = c.recommendation?.drug?.gaps || [];
+  const pairs = (c.regimen?.pairs.found || []).filter((x) => x.status !== 'yellow').map((x) => `Сочетание ${x.meds.join(' + ')}: ${x.text}`);
+  const low = (c.regimen?.items || []).filter((x) => !x.stopped_ts && x.pct !== null && x.pct < 80).map((x) => `${x.name}: принято ${x.pct}% по отметкам за 14 дней`);
+  const gaps = [...pairs, ...low, ...(c.recommendation?.drug?.gaps || [])];
   return `<section class="card doctor-summary" aria-labelledby="visit-summary-title">
     <div class="summary-heading"><div><h2 id="visit-summary-title">Перед приёмом</h2><p>${since ? `С последнего приёма ${esc(date(since))}` : 'История пациента'}</p></div><span class="summary-label">сводка</span></div>
     <div class="summary-grid"><div class="summary-panel"><h3>Что изменилось</h3>${scoreRow}${gadRow}${adherence}${comparisons}</div>

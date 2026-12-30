@@ -41,10 +41,10 @@ test('роли разделены: пациент без доступа к фу�
   assert.equal((await d('GET', '/api/patient/home')).status, 403);
 });
 
-test('врач видит пять пациентов; опросник отдаётся с 20 вопросами без ключей проверки', async () => {
+test('врач видит шесть пациентов; опросник отдаётся с 20 вопросами без ключей проверки', async () => {
   const d = await login('doctor');
   const list = (await d('GET', '/api/doctor/patients')).body;
-  assert.equal(list.length, 5);
+  assert.equal(list.length, 6);
   assert.equal(list.find((x) => x.name.includes('Волков')).source, 'Направлен неврологом');
   const p = await login('anna');
   const s = (await p('GET', '/api/scales')).body;

@@ -360,3 +360,44 @@ html.night body:has(.doc) .walk{border:1px solid var(--line)}
 html.night body:has(.doc) .walk button:not(.primary):disabled{color:var(--muted);opacity:1}
 
 .first-run{width:min(480px,94vw)}.tour-track{display:flex;justify-content:space-between;gap:8px}.tour-track span{display:grid;gap:4px;color:var(--muted)}.tour-track .current{color:var(--primary);font-weight:700}.tour-art{display:flex;align-items:center;justify-content:center;background:var(--primary-soft);min-height:115px;border-radius:16px;margin:18px 0;padding:14px}.tour-art img{width:28%;height:80px;object-fit:contain}.tour-card{display:grid;gap:7px;background:var(--surface);padding:14px 20px;border-radius:12px}.first-run .row{justify-content:flex-end;gap:12px}.patient-cards{display:grid;gap:12px}.patient-widget{padding:14px;background:var(--surface);border-radius:14px}.patient-widget h3{margin:0 0 8px}.patient-widget p{margin:6px 0}.card-list>div{display:flex;gap:5px;align-items:center;border-bottom:1px solid var(--line);padding:7px 0}.card-list label{flex:1}.card-list button{min-height:40px;min-width:38px;background:var(--surface);color:var(--primary);border:1px solid var(--line);border-radius:8px}.patient-editor .row{margin:12px 0}.gate .suggested,.demo-task{outline:2px solid var(--primary)}.edit-cards{justify-self:start}.return-doctor{margin:8px 0}
+
+/* Лекарства и БАДы, дашборд за период, медицинская база */
+.notices{padding:12px 16px}.notices h3{margin:0 0 4px}
+.med-take{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+b+.med-take,.small+.med-take{border-top:0}
+.med-take span{overflow-wrap:anywhere}.med-take .chip{min-height:44px}
+.meds-fold [data-regimen]{margin-top:10px;width:100%}
+#app .photo-list .med-item{display:grid;gap:6px;padding:12px 0;overflow-wrap:anywhere}
+.photo-manual select{width:100%;min-height:44px;margin-top:4px}
+.chip-radio{display:flex;align-items:center;gap:8px;min-height:44px}
+.med-table{width:100%;border-collapse:collapse}
+.med-table :is(td,th){text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.med-table th{border-top:0;color:var(--muted);font-size:13px;font-weight:600}
+.pair-list{list-style:none;padding:0}
+.p-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.p-tile{display:grid;gap:4px;align-content:start;padding:14px 16px;background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow)}
+.p-tile span,.p-tile small{color:var(--muted)}.p-tile b{font-size:22px;line-height:1.2}
+.p-alert{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.p-alert small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.period-card .period-tools{border-bottom:0;padding-bottom:0}
+#library{width:100%;margin-top:10px}
+.library input[type=search]{width:100%;min-height:44px;margin:4px 0 10px}
+.library summary small{display:block;color:var(--muted);font-weight:400}
+.library details,.set-row{border-top:1px solid var(--line)}
+.library details[open]{padding-bottom:14px}.library .lib-list{margin-top:12px}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0}
+.set-row input[type=number]{width:72px;min-height:44px;flex:none}
+@media (max-width:600px){
+ .med-table thead{display:none}.med-table :is(tbody,tr,td){display:block}
+ .med-table tr{border-top:1px solid var(--line);padding:10px 0}.med-table td{border:0;padding:3px 0}
+ .med-table td+td::before{content:attr(data-l) ': ';color:var(--muted)}.med-table td .small{display:inline}.med-table td .small::before{content:' · '}
+ .p-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .p-alert{grid-template-columns:minmax(0,1fr);gap:4px}
+}
+#app .doc .tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:700px){#app .doc .tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1100px){#app .doc .charts.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+:is(.library,.pair-list) a{color:var(--primary)}
+.library input[type=search],.set-row input[type=number]{padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit}
+.set-row label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;min-height:44px}
+.photo-manual select{padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit}

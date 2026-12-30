@@ -129,10 +129,10 @@ export function journey(P,refresh){
   
   cta.classList.remove('primary');const bubble=home.querySelector('.bubble');if(bubble)bubble.textContent='На сегодня всё готово';
  }
- add(home,cta,take('#brief'));
+ add(home,take('.notices'),cta,take('#brief'));
  if(unread)home.insertAdjacentHTML('beforeend','<button class="ux-action" data-go="messages">Новое сообщение врача →</button>');
  if(mode==='simple'&&!unread)home.insertAdjacentHTML('beforeend','<button class="ux-action" data-go="messages">Связь с врачом →</button>');
- add(home,take('.diary-link'),other,therapy);
+ add(home,take('.diary-link'),take('.meds-fold'),other,therapy);
  history.innerHTML=`<div class="row spread"><h2>Мой дневник</h2><button class="linkbtn" id="new-entry">+ Запись</button></div>${calendarUI}<div id="record"></div><div class="card"><div class="row spread"><select aria-label="Показатель" id="graph-key">${Object.entries(series).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select aria-label="Период" id="graph-n"><option value="7">7 дней</option><option value="14">14 дней</option><option value="30">30 дней</option></select></div><div id="graph"></div><button class="linkbtn" data-go="questions">Добавить вопрос к приёму →</button></div>`;
  add(history,take('#week'),dyn);
  messages.innerHTML=`<h2>Связь с врачом</h2><div class="card"><label>Следующий приём <input type="date" id="appointment" min="${iso(today)}" value="${hasDate?iso(appt):''}"></label><small>Дата сохранится здесь. Записаться на приём нужно в клинике.</small></div>`;

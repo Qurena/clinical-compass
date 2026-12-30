@@ -246,7 +246,104 @@
       "actions": [
         "notify_doctor",
         "flag_card"
-      ]
+      ],
+      "configurable": true,
+      "setting": "Пропуск Авиандра, дней подряд"
+    },
+    {
+      "id": "missed_diary",
+      "severity": "yellow",
+      "title": "Нет записей в дневнике несколько дней подряд",
+      "type": "missed_diary",
+      "params": {
+        "days": 3
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "configurable": true,
+      "setting": "Нет записей в дневнике, дней подряд",
+      "source": "Порог задан разработкой для демо, клинический эксперт его не проверял"
+    },
+    {
+      "id": "missed_meds",
+      "severity": "yellow",
+      "title": "Пациент пропускает другое лекарство или БАД",
+      "type": "missed_meds",
+      "params": {
+        "days": 3
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "configurable": true,
+      "setting": "Пропуск другого лекарства или БАДа, дней подряд",
+      "source": "Порог задан разработкой для демо, клинический эксперт его не проверял"
+    },
+    {
+      "id": "diary_worse",
+      "severity": "yellow",
+      "title": "По дневнику растёт тревога",
+      "type": "diary_worse",
+      "params": {
+        "days": 3,
+        "min": 7,
+        "delta": 2
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "configurable": true,
+      "setting": "Рост тревоги по дневнику (среднее 7 и выше, прибавка от 2), дней",
+      "source": "Порог задан разработкой для демо, клинический эксперт его не проверял"
+    },
+    {
+      "id": "short_sleep",
+      "severity": "yellow",
+      "title": "Короткий сон несколько дней подряд",
+      "type": "short_sleep",
+      "params": {
+        "days": 3,
+        "hours": 4
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "configurable": true,
+      "setting": "Сон 4 часа и меньше, дней подряд",
+      "source": "Порог задан разработкой для демо, клинический эксперт его не проверял"
+    },
+    {
+      "id": "med_pair_red",
+      "severity": "orange",
+      "title": "Пациент добавил средство, которое по инструкции нельзя сочетать с другим из списка",
+      "type": "med_pair",
+      "params": {
+        "status": "red"
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "source": "config/med_pairs.json, черновик"
+    },
+    {
+      "id": "med_pair_orange",
+      "severity": "yellow",
+      "title": "Пациент добавил средство, сочетание которого нужно проверить",
+      "type": "med_pair",
+      "params": {
+        "status": "orange"
+      },
+      "actions": [
+        "notify_doctor",
+        "flag_card"
+      ],
+      "source": "config/med_pairs.json, черновик"
     }
   ],
   "referral_rules": [
