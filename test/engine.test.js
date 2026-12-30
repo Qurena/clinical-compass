@@ -110,3 +110,36 @@ test('Геймификация: искры, уровни и серия дней 
   // пропуск дня обнуляет только серию, но не очки
   const gap = gameOf({ sppvr: 0, scale: 0 }, [now - 3 * 86400000], now); assert.equal(gap.streak, 0); assert.equal(gap.points, 20);
 });
+
+// ---------- этап ведения при ГТР: динамика по GAD-7 (сумма HADS-A отключена) ----------
+test('ГТР на терапии: этап определяется по GAD-7', () => {
+  const now = Date.now();
+  const cur = withTs(scoreSppvr([1, 1, 1, 2, 1, 1, 1, 1, 0, 3, 3, 2, 1, 2, 2, 2, 1, 1, 1, 3], { elapsed_sec: 240, item_sec: Array(20).fill(12) }), now);
+  const at = (days, total) => ({ ts: now - days * DAY, total });
+  const run = (gad7, startedDays = 35) => analyze(cur, { profile: { ...base, dx: GAD }, history: [], gad7, rx: { started_ts: now - startedDays * DAY }, now });
+
+  const none = run([at(1, 16), at(35, 15)]);
+  assert.equal(none.stage.n, 3);
+  assert.match(none.stage.reason, /GAD-7 не снизился \(\+7%\).*15 → 16/);
+  assert.equal(run([at(1, 10), at(35, 15)]).stage.n, 3, 'частичный ответ');
+  assert.equal(run([at(1, 7), at(35, 15)]).stage.n, 2, 'снижение не менее 50%');
+  assert.equal(run([at(1, 16), at(14, 15)], 14).stage.n, 1, 'до 4 недель ответ не оценивается');
+
+  for (const list of [[], [at(35, 15)]]) {
+    const r = run(list);
+    assert.equal(r.stage, null, 'без двух измерений этап не выводится');
+    assert.ok(r.notes.some((n) => /Недостаточно данных/.test(n)));
+  }
+});
+test('демо-случай Марии: этап в карточке согласован с маршрутом «нет ответа»', async () => {
+  const { createApp } = await import('../server.js');
+  const { db, server, svc } = createApp(':memory:');
+  try {
+    const { id } = db.prepare("SELECT id FROM users WHERE login='maria'").get();
+    const card = svc.buildCard(id);
+    assert.equal(card.analysis.stage?.n, 3);
+    assert.equal(card.analysis.stage.resp.key, 'gad7');
+    assert.ok(card.referral.reasons.some((r) => r.id === 'ref_no_response'));
+    assert.ok(!card.analysis.notes.some((n) => /Недостаточно данных/.test(n)));
+  } finally { server.emit('close'); db.close(); }
+});

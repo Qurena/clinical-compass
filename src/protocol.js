@@ -10,7 +10,7 @@ const mkStage = (path, n, extra = {}) => {
 };
 const pct = (from, to) => (from > 0 ? Math.round(((from - to) / from) * 100) : null);
 
-/** Динамика: изменение исходного PHQ-9 и HADS-A считается отдельно, суммы не складываются. */
+/** Динамика по одной шкале (key): PHQ-9 из СППВР или GAD-7. Суммы разных шкал не складываются. */
 export function response(key, cur, history, startedTs) {
   const all = [cur, ...history].filter(Boolean).filter((s) => s[key] !== null && s[key] !== undefined).sort((a, b) => a.ts - b.ts);
   if (all.length < 2) return null;
@@ -21,7 +21,7 @@ export function response(key, cur, history, startedTs) {
 
 /**
  * cur: последний результат СППВР (phq9, hads_a, flags, quality, clinical, ts) или null
- * ctx: { profile, history, rx, now }
+ * ctx: { profile, history, gad7, rx, now }; gad7 — результаты полной шкалы [{ ts, total }], от новых к старым
  */
 export function analyze(cur, ctx) {
   if (!cur) return { state: 'no_data', pathway: null, hypothesis: null, stage: null, blocks: [], notes: [], non_drug: [] };
@@ -87,7 +87,10 @@ export function analyze(cur, ctx) {
   const rx = ctx.rx || null;
   const ad = prof.treatment && prof.treatment.ad ? prof.treatment.ad : null;
   const failed = Number(prof.treatment && prof.treatment.failed_ad_courses) || 0;
-  const key = pathway === 'gad' ? 'hads_a' : 'phq9';
+  // При тревоге динамика считается по GAD-7, как и в правиле ref_no_response: сумма HADS-A отключена до утверждения формы.
+  const key = pathway === 'gad' ? 'gad7' : 'phq9';
+  const label = key === 'gad7' ? 'GAD-7' : 'PHQ-9';
+  const series = key === 'gad7' ? (ctx.gad7 || []).map((s) => ({ ts: s.ts, gad7: s.total })) : [cur, ...(ctx.history || [])];
 
   if (!pathway || (red && !est) || (lowQuality && !est)) {
     stage = null;
@@ -97,11 +100,11 @@ export function analyze(cur, ctx) {
     stage = mkStage(pathway, 4, { reason: `В профиле отмечено ${failed} последовательных курса без эффекта. Подтвердить адекватность каждого по карте или интервью.` });
   } else if (rx) {
     const weeks = (now - rx.started_ts) / (7 * DAY);
-    const resp = response(key, cur, ctx.history || [], rx.started_ts);
+    const resp = series.length ? response(key, series[0], series.slice(1), rx.started_ts) : null;
     if (weeks < T.ad_min_weeks) stage = mkStage(pathway, 1, { title: `Этап 1. Курс Авиандра: ${Math.max(1, Math.ceil(weeks))}-я неделя`, reason: 'Оценка ответа возможна после 4 недель лечения. Контроль приверженности и нежелательных явлений по дневнику.', resp });
     else if (!resp) { stage = null; notes.push('Недостаточно данных для оценки динамики лечения.'); }
-    else if (resp.reduction_pct >= T.response_full_pct) stage = mkStage(pathway, 2, { reason: `${key === 'hads_a' ? 'HADS-A' : 'PHQ-9'} снизился на ${resp.reduction_pct}% от исходного (${resp.baseline} → ${resp.latest}). Решение о продолжении принимает врач.`, resp });
-    else stage = mkStage(pathway, 3, { reason: resp ? `${key === 'hads_a' ? 'HADS-A' : 'PHQ-9'} ${resp.reduction_pct > 0 ? 'снизился на ' + resp.reduction_pct + '%' : 'не снизился (' + (resp.reduction_pct < 0 ? '+' + Math.abs(resp.reduction_pct) + '%' : '0%') + ')'} от исходного (${resp.baseline} → ${resp.latest}). Проверить диагноз, дозу, длительность, приверженность, переносимость.` : 'Недостаточно данных для оценки динамики.', resp });
+    else if (resp.reduction_pct >= T.response_full_pct) stage = mkStage(pathway, 2, { reason: `${label} снизился на ${resp.reduction_pct}% от исходного (${resp.baseline} → ${resp.latest}). Решение о продолжении принимает врач.`, resp });
+    else stage = mkStage(pathway, 3, { reason: resp ? `${label} ${resp.reduction_pct > 0 ? 'снизился на ' + resp.reduction_pct + '%' : 'не снизился (' + (resp.reduction_pct < 0 ? '+' + Math.abs(resp.reduction_pct) + '%' : '0%') + ')'} от исходного (${resp.baseline} → ${resp.latest}). Проверить диагноз, дозу, длительность, приверженность, переносимость.` : 'Недостаточно данных для оценки динамики.', resp });
   } else if (ad) {
     if (ad.weeks < T.ad_min_weeks) stage = mkStage(pathway, 2, { reason: `${ad.name}: приём менее 4 недель, оценка ответа преждевременна.` });
     else if (ad.response === 'full') stage = mkStage(pathway, 2, { reason: `${ad.name}: ответ достаточный по оценке врача.` });
