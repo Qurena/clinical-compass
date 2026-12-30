@@ -24,7 +24,10 @@ export function widgets(root,c,uid,forced){
    return plot(pts,k,today,cfg.period)+(avg&&cfg.mean?'Среднее '+avg+(k==='sleep_hours'?' ч':' из 10'):'')+(cfg.count&&pts.length?(cfg.mean?' · записей ':'Записей ')+pts.length:'')+(cfg.notes?pts.filter(r=>r.note).map(r=>'<p>'+escape(r.note)+'</p>').join(''):'')
   }
   if(k==='diary')return last?'Сон '+last.sleep_hours+' ч · настроение '+last.mood+'/10 · тревога '+last.anxiety+'/10':'Нет записей';
-  if(k==='adherence')return c.recommendation.has_active&&c.adherence.pct!=null?c.adherence.pct+'% доз за 14 дней по дневнику':'Нет данных';
+  if(k==='adherence'){
+   const rows=[...(c.recommendation.has_active&&c.adherence.pct!=null?[['Авиандр',c.adherence.pct]]:[]),...c.regimen.items.filter(x=>!x.stopped_ts&&x.pct!==null).map(x=>[x.name,x.pct])];
+   return rows.length?rows.map(([n,p])=>`<div class="row spread"><span>${escape(n)}</span><b>${p}%</b></div>`).join('')+'<p class="small muted">Доля принятого за 14 дней, по отметкам</p>':'Нет отметок';
+  }
   if(k==='message')return escape(c.messages.filter(m=>m.from_role==='patient'&&!m.system).at(-1)?.text||'Нет сообщений пациента');
   if(k==='effects')return c.adverse_events.map(x=>escape(x.name)+' × '+x.count).join(', ')||'Нет отметок';
   if(k==='tests')return Object.entries(c.scales).filter(([,v])=>v.length).map(([s,v])=>escape(s.toUpperCase())+' · '+v[0].total).join(' / ')||'Нет результатов шкал';

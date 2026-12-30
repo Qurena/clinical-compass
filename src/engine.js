@@ -12,6 +12,8 @@ export const PLANS = load('plans.json');
 export const DDI = load('ddi.json');
 export const DRUGS = { aviandr: load('drug_aviandr.json') };
 export const DRUG_NAMES = load('drug_names.json');
+export const MED_PAIRS = load('med_pairs.json');
+export const LIBRARY = load('library.json');
 export const RULES = load('rules.json');
 export const T = RULES.thresholds;
 
@@ -286,8 +288,13 @@ const FLAG_TEXT = {
  */
 export function evaluateAlerts(ctx) {
   const out = [];
+  const daily = ctx.daily || [];   // последняя запись каждого дня, новые первыми: { d, anxiety, sleep_hours }
+  const mean = (rows, k) => rows.reduce((s, x) => s + x[k], 0) / rows.length;
+  const inRow = (rows) => rows.every((x, i) => !i || rows[i - 1].d - x.d === 1);
   for (const r of RULES.alert_rules) {
-    const p = r.params;
+    const own = (r.configurable && ctx.settings && ctx.settings[r.id]) || null;
+    if (own && !own.enabled) continue;
+    const p = own ? { ...r.params, days: own.days } : r.params;
     let hit = null;
     if (r.type === 'sppvr_flag') {
       const s = ctx.sppvr;
@@ -319,6 +326,24 @@ export function evaluateAlerts(ctx) {
         const a = adherence(ctx.diary);
         if (a.missed_streak >= p.days) hit = `Пропусков подряд: ${a.missed_streak}`;
       }
+    } else if (r.type === 'missed_diary') {
+      const gap = (ctx.events && ctx.events.diary_gap) || 0;
+      if (gap >= p.days) hit = `Дней без записи: ${gap}. Последняя запись: ${ctx.events.diary_last}`;
+    } else if (r.type === 'missed_meds') {
+      const list = ((ctx.events && ctx.events.missed_meds) || []).filter((x) => x.n >= p.days);
+      if (list.length) hit = list.map((x) => `${x.name}: не принято ${x.n} дн. подряд`).join('; ');
+    } else if (r.type === 'diary_worse') {
+      const last = daily.slice(0, p.days), before = daily.slice(p.days, p.days + 7);
+      if (ctx.events && ctx.events.diary && last.length === p.days && before.length >= 3 && [...last, ...before].every((x) => Number.isFinite(x.anxiety))) {
+        const [a, b] = [mean(last, 'anxiety'), mean(before, 'anxiety')];
+        if (a >= p.min && a - b >= p.delta) hit = `Средняя тревога за последние записи (${p.days}): ${a.toFixed(1).replace('.', ',')} из 10, раньше ${b.toFixed(1).replace('.', ',')}`;
+      }
+    } else if (r.type === 'short_sleep') {
+      const last = daily.slice(0, p.days);
+      if (ctx.events && ctx.events.diary && last.length === p.days && inRow(last) && last.every((x) => Number.isFinite(x.sleep_hours) && x.sleep_hours <= p.hours)) hit = `Сон по дням: ${last.map((x) => String(x.sleep_hours).replace('.', ',') + ' ч').reverse().join(', ')}`;
+    } else if (r.type === 'med_pair') {
+      const list = ((ctx.events && ctx.events.pairs) || []).filter((x) => x.status === p.status);
+      if (list.length) hit = list.map((x) => `${x.meds.join(' + ')}: ${x.text}`).join('; ');
     }
     if (hit) out.push({ rule_id: r.id, severity: r.severity, title: r.title, details: hit, actions: r.actions });
   }

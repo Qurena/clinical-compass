@@ -9,7 +9,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { openDb, seed, verifyPassword, verifyAudit, audit } from './src/db.js';
 import { makeService } from './src/service.js';
-import { SCALES, SPPVR } from './src/engine.js';
+import { SCALES, SPPVR, LIBRARY } from './src/engine.js';
 import { recognizeMeds } from './src/medrecognize.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
@@ -112,6 +112,11 @@ export function createApp(dbPath) {
         return;
       }
       if (m === 'GET' && path === '/api/doctor/patients') return send(res, 200, svc.listForDoctor(user.id));
+      if (m === 'GET' && path === '/api/doctor/library') return send(res, 200, LIBRARY);
+      if (path === '/api/doctor/alert-settings') {
+        if (m === 'GET') return send(res, 200, svc.alertSettings(user.id));
+        if (m === 'POST') { const r = svc.saveAlertSettings(user.id, (await readBody(req)).settings); return send(res, r.error ? 400 : 200, r); }
+      }
       if (m === 'GET' && path === '/api/doctor/metrics') return send(res, 200, svc.metrics());
       if (m === 'GET' && path === '/api/doctor/audit/verify') return send(res, 200, verifyAudit(db));
 
@@ -125,7 +130,9 @@ export function createApp(dbPath) {
         const allowed=new Set([...effects.common,...effects.uncommon,...RULES.alert_rules.find(r=>r.id==='severe_adverse_event').params.events]);
         const rows=db.prepare('SELECT ts,mood,anxiety,sleep_hours,doses_taken,doses_planned,side_effects FROM diary WHERE patient_id=? AND ts>=? AND ts<? ORDER BY ts,id').all(pid,start*DAY-offset,(end+1)*DAY-offset);
         for(const row of rows)row.side_effects=[...new Set(JSON.parse(row.side_effects).filter(x=>allowed.has(x)))];
-        const result=summary(pid,rows,start,end,now);
+        const extras=svc.periodExtras(pid,start,end);
+        const result=summary(pid,rows,start,end,now,extras);
+        result.dashboard=extras;
         audit(db,user.id,'summary_preview','patient:'+pid,null);
         return send(res,200,result);
       }
@@ -195,7 +202,9 @@ export function createApp(dbPath) {
       if (user.role !== 'patient') return send(res, 403, { error: 'forbidden' });
       if (m === 'GET' && path === '/api/patient/home') return send(res,200,{...svc.patientHome(user.id),pilot:journey.state(user.id)});
       if(m==='POST'&&path==='/api/patient/pilot'){
-        const data=journey.save(user.id,await readBody(req));
+        const body=await readBody(req);
+        const data=journey.save(user.id,body);
+        if(data&&body.action==='brief')svc.closeDiaryGap(user.id);
         return send(res,data?200:400,data||{error:'invalid'});
       }
       let mt = path.match(/^\/api\/patient\/scales\/(phq9|gad7)$/);
@@ -225,6 +234,7 @@ export function createApp(dbPath) {
         const r = svc.addPatientMeds(user.id, await readBody(req));
         return send(res, r.error ? 400 : 200, r);
       }
+      if (m === 'POST' && path === '/api/patient/regimen') { const r = svc.patientRegimen(user.id, await readBody(req)); return send(res, r.error ? 400 : 200, r); }
       if (m === 'POST' && path === '/api/patient/diary') return send(res, 200, svc.submitDiary(user.id, await readBody(req)));
       if (m === 'POST' && path === '/api/patient/sos') return send(res, 200, svc.sos(user.id));
       if (m === 'POST' && path === '/api/patient/messages') {
@@ -258,7 +268,8 @@ export function createApp(dbPath) {
     }
   });
   const timer = setInterval(() => svc.checkEscalation(), 5000);
-  server.on('close', () => clearInterval(timer));
+  const gaps = setInterval(() => svc.checkDiaryGaps(), 60000);
+  server.on('close', () => { clearInterval(timer); clearInterval(gaps); });
   return { server, db, svc };
 }
 

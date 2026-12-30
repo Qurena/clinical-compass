@@ -1,6 +1,6 @@
 // Поиск названий препаратов в тексте с упаковки. Только узнаёт название: классы взаимодействий берёт checkDrug из ddi.json.
 // Результат всегда подтверждает пациент, сверяет врач.
-import { DRUG_NAMES } from './engine.js';
+import { DRUG_NAMES, MED_PAIRS } from './engine.js';
 
 const HOMO = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
 const norm = (s) => String(s).toLowerCase().replace(/ё/g, 'е');
@@ -21,7 +21,7 @@ export const NAME_INDEX = [['with_rules', true], ['without_rules', false], ['own
   DRUG_NAMES[key].flatMap((d) => [
     ...[d.inn, ...(d.aliases || []), ...(d.latin || [])].map((n) => ({ key: words(n).join(' '), inn: d.inn, brand: null, rules })),
     ...(d.brands || []).map((b) => ({ key: words(b).join(' '), inn: d.inn, brand: b, rules }))
-  ]));
+  ])).concat(MED_PAIRS.supplements.filter((d) => d.ocr).flatMap((d) => [d.inn, ...d.aliases].map((n) => ({ key: words(n).join(' '), inn: d.inn, brand: null, rules: false }))));
 
 /** 2: название целиком или с падежным окончанием; 1: одна ошибка распознавания; 0: нет совпадения. */
 function match(word, key) {

@@ -28,7 +28,7 @@ export function mountTransfer(el,c,active,now=Date.now()){
  const open=controls.querySelector('button'),error=controls.querySelector('span');
  const panel=document.createElement('section');
  panel.id='mis-draft';panel.className='transfer';panel.hidden=true;
- panel.innerHTML=`<strong></strong><p>Сверьте карту и период. Опросы, короткие записи и сигналы проверьте отдельно.</p>
+ panel.innerHTML=`<strong></strong><p>Сверьте карту и период. Короткие записи и переписку проверьте отдельно.</p>
  <textarea readonly aria-label="Черновик для карты" rows="14"></textarea>
  <div class="row"><button class="btn primary">Скопировать для карты</button><button class="btn">Скачать PDF</button><button class="btn" disabled>Отправить через локальную почту</button></div>
  <p role="status"></p><small>Почта отключена до согласования с ИТ клиники. В демо используется условный номер карты.</small>`;
