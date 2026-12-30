@@ -85,6 +85,7 @@
       "actions": [
         "notify_doctor",
         "flag_card",
+        "fullscreen",
         "patient_safety_screen",
         "draft_referral",
         "escalate_if_unacked"
@@ -693,7 +694,7 @@
   "safety": {
     "doctor_contact": {
       "label": "Связаться с врачом",
-      "phone": "+7 (000) 000-00-00"
+      "phone": "+7 (000) 123-45-67"
     },
     "emergency": {
       "label": "Единый номер экстренных служб",

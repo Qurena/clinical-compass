@@ -13,7 +13,8 @@ export function gateIntro(gate){
   gate.querySelector('h2').textContent=prompt;
   gate.querySelector('[data-demo='+(next==='patient'?'anna':'doctor')+']').classList.add('suggested');
  }
- function open(required){
+ function open(){
+  const required=!next;
   const d=document.createElement('dialog');
   d.className='plush-picker first-run';
   d.setAttribute('aria-labelledby','demo-step');
@@ -24,7 +25,7 @@ export function gateIntro(gate){
    d.innerHTML=`<div class="tour-track">${steps.map(([name],j)=>`<span class="${i===j?'current':''}"><b>${j+1}</b>${name}</span>`).join('')}</div>
    <div class="tour-art" aria-hidden="true">${i===1?'<img src="/mascot/sheep/wave-sm.webp" alt=""><img src="/plush/dragon/wave-sm.webp" alt=""><img src="/plush/penguin/wave-sm.webp" alt="">':i===0?'<div class="tour-card"><b>Анна Соколова</b><span>Приём　 Динамика　 Чат</span></div>':'<div class="tour-card"><b>Ответы пациента</b><span>Опросник · Анна Соколова</span></div>'}</div>
    <h2 id="demo-step">${title}</h2><p>${text}</p>
-   <div class="row spread"><button class="linkbtn" id="prev-step" ${!i&&required?'hidden':''}>${i?'Назад':'Закрыть'}</button><button class="btn primary" id="next-step">${i<2?'Далее':required?'Открыть кабинет врача':'Готово'}</button></div>`;
+   <div class="row spread"><button class="linkbtn" id="prev-step">${i?'Назад':'Закрыть'}</button><button class="btn primary" id="next-step">${i<2?'Далее':required?'Открыть кабинет врача':'Готово'}</button></div>`;
    d.querySelector('#prev-step').onclick=()=>{if(i){i--;draw()}else d.close()};
    const go=d.querySelector('#next-step');go.onclick=()=>{
     if(i<2){i++;draw();return}
@@ -33,11 +34,9 @@ export function gateIntro(gate){
    };
    d.scrollTop=0;go.focus({preventScroll:true});
   };
-  if(required)d.oncancel=e=>e.preventDefault();
   d.onclose=()=>d.remove();draw();d.showModal();
  }
- gate.querySelector('#replay-route').onclick=()=>open(false);
- if(!next)open(true)
+ gate.querySelector('#replay-route').onclick=open;
 }
 export function doctorIntro(){
  const stage=phase();
@@ -45,7 +44,7 @@ export function doctorIntro(){
  if(stage==='review')save('step','done');
  if(document.querySelector('#overlay'))return;
  if(!read('doctor')){
-  const b=document.querySelector('.doctor-account .guide');
+  const b=document.querySelector('.topbar .guide');
   if(b){b.dataset.short='first';b.click();delete b.dataset.short;save('doctor','yes')}
  }
 }

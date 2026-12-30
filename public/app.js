@@ -15,6 +15,7 @@ import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
 import {medsFold, noticesHTML, bindTake, takeChips, regimenPage, doctorMeds} from './regimen.js';
 import {period} from './period.js';
 import {library, alertSettings} from './library.js';
+import {wireHead, wireHeadShort, wireBloom} from './wire.js';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -91,14 +92,21 @@ const SEV = {
 };
 
 
+const helpIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6C12.4 12.3 12 12.8 12 14m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>';
+const editIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v9H4zm11 0h5v5h-5zM4 17h7v3H4zm11-4h5v7h-5z"/></svg>';
+const sosIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5m0 3h.01M12 3 2.5 20h19z"/></svg>';
+// Крупное предложение посмотреть инструкцию: на входе и на главной пациента.
+const guideCard = (title, text) => `<span class="guide-hero-art">${wireBloom}</span><span class="guide-hero-copy"><b>${title}</b><small>${text}</small></span>`;
+
 // =============== ВХОД ===============
 function renderLogin(msg) {
   const profile = (id,title,subtitle) => `<button class="role" data-demo="${id}"><span><b>${title}</b><small>${subtitle}</small></span><i aria-hidden="true" style="display:grid;place-items:center;height:40px"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14m-3-3 3 3-3 3"/></svg></i></button>`;
   app.innerHTML = `<main class="gate">
     <header><div class="brand">${LOGO} Клинический компас</div><strong>SmartAIR</strong>${themeSwitch()}</header>
     <section class="welcome"><div><small>ДЕМОВЕРСИЯ</small><h1>Между<br>приёмами</h1></div>${MASCOT('wave','sm')}</section>
-    <p>Используйте вымышленные данные. Записи видны всем участникам демо.</p><p class="small muted">Статистика демо по коду браузера · без текстов и ответов</p>
-    <div class="row spread"><h2>Выберите роль</h2><button class="guide">Как пользоваться</button></div>
+    <button class="guide-hero" id="replay-route">${guideCard('Как пользоваться', 'Три шага: врач открывает карту, пациент отвечает, врач видит результат')}<i aria-hidden="true">→</i></button>
+    <div class="gate-roles"><h2>Выберите роль</h2>
+    <p class="gate-note">Используйте вымышленные данные. Записи видны всем участникам демо.</p>
     ${profile('doctor','Врач-психиатр','И. С. Лебедева · подготовка к приёму')}
     ${profile('anna','Пациент','Анна Соколова · первое заполнение')}
     <details><summary>Другие пациенты</summary>
@@ -107,11 +115,11 @@ function renderLogin(msg) {
     ${profile('igor','Игорь Волков','Тревога, неизвестные лекарства')}
     ${profile('pavel','Павел Беляев','Депрессия и соматические жалобы')}
     ${profile('daria','Дарья Орлова','Сигнал безопасности')}</details>
-    <button class="linkbtn" id="replay-route">Показать маршрут демо</button>
     ${msg ? `<p role="alert">${esc(msg)}</p>` : ''}
+    <p class="gate-note small">Статистика демо собирается по коду браузера, без текстов и ответов.</p></div>
   </main>`;
   gateIntro(app.querySelector(".gate"));
-  arrive(app.querySelectorAll('.gate > .role,.gate > details'),18);
+  arrive(app.querySelectorAll('.gate .gate-roles > .role,.gate .gate-roles > details'),18);
   app.querySelectorAll('[data-demo]').forEach((b) => (b.onclick = () => { if (b.dataset.demo === 'doctor') doctorAlertSound.enable(); doLogin(b.dataset.demo, 'demo'); }));
 
 }
@@ -157,6 +165,7 @@ async function doctorApp(me) {
   doctorIntro();
   if(!$('#overlay'))arrive(app.querySelectorAll('.plist .item'));
 }
+const SOS_TITLE = 'Пациент нажал «Мне срочно нужна помощь»';
 function connectStream() {
   if (D.es) D.es.close();
   const es = new EventSource('/api/doctor/stream');
@@ -171,7 +180,9 @@ function connectStream() {
     const ev = JSON.parse(e.data);
     const known = D.list.flatMap((p) => p.open_alerts).find((a) => a.id === (ev.type === 'alert' ? ev.alert.id : ev.alert_id));
     // Сигнал прошлой сессии (или повтор уже показанного) только обновляет список, без звука и всплывающих окон.
-    const quiet = ev.type === 'alert' ? !isFresh(ev.alert, D.since) || (ev.alert.repeat_ts && known && isFresh(known, D.since))
+    const again = ev.type === 'alert' && ev.alert.repeat_ts && ev.alert.title === SOS_TITLE; // пациент нажал ещё раз: показываем снова
+    if (again) D.dismissed.delete(ev.alert.id);
+    const quiet = again ? !isFresh(ev.alert, D.since) : ev.type === 'alert' ? !isFresh(ev.alert, D.since) || (ev.alert.repeat_ts && known && isFresh(known, D.since))
       : ev.type === 'escalation' && known && !isFresh(known, D.since);
     if (quiet) { /* ниже обновятся список и карта */ }
     else if (ev.type === 'alert') {
@@ -240,8 +251,8 @@ function drawDoctor() {
       ${counts.length ? `<div class="row case-signals">${counts.map(([s,n])=>sevBadge(s,n>1?SEV[s].label+' × '+n:SEV[s].label)).join('')}</div>` : ''}
     </button>`;
   }).join('');
-  app.innerHTML = `<div class="topbar"><div class="brand">${LOGO}<span>Клинический компас</span></div><span class="grow"></span><span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
-      ${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="guide">Как пользоваться</button><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
+  app.innerHTML = `<div class="topbar">${wireHeadShort}<div class="brand">${LOGO}<span>Клинический компас</span></div><span class="grow"></span><span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
+      <button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
     <div class="doc ${D.mobileCard?'focused-case':''}"><aside class="plist" id="patients"><h2>Пациенты на приёме</h2>${items}<button class="btn" id="library">Медицинская база</button></aside><main id="main"></main></div>`;
   $('.topbar').after(notices);
   paintLive();
@@ -280,7 +291,7 @@ function maybeOverlay() {
   const el = document.createElement('div');
   el.id = 'overlay'; el.className = 'overlay'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
   el.innerHTML = `<div class="ov-box"><div class="ov-ico">⚠</div><b>Демонстрационный сигнал · общий кабинет</b>
-    <h1>${['sppvr_severe','phq9_severe'].includes(a.rule_id) ? 'ВНИМАНИЕ: высокая выраженность симптомов' : 'ВНИМАНИЕ: немедленно уточнить безопасность'}</h1>
+    <h1>${a.rule_id==='sos' ? 'Пациент просит о срочной помощи' : ['sppvr_severe','phq9_severe'].includes(a.rule_id) ? 'ВНИМАНИЕ: высокая выраженность симптомов' : 'ВНИМАНИЕ: немедленно уточнить безопасность'}</h1>
     <p class="ov-p"><b>${esc(c.patient.name)}</b>, ${c.patient.profile.age} лет. ${esc(a.title)}<br>${esc(a.details || '')}</p>
     <ul class="ov-list"><li>Уточнить мысли, намерение, план, доступ к средствам и недавние попытки</li><li>Пациенту показан экран безопасности с контактами</li><li>Госпитализация автоматически не назначается: решение принимает специалист</li></ul>
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" id="ov-proto" style="background:#fff;color:#8c1b14">Открыть оценку показаний к госпитализации</button>
@@ -524,7 +535,7 @@ function drawOverview() {
   const treatment=`<details class="card treatment" ${checkTreatment?'open':''}>
     <summary><b>Терапия и взаимодействия</b> · ${esc(DDI_LBL[drug.ddi_level]||drug.ddi_level)}</summary>${drugBlock()}</details>`;
   const route = c.referral.level==='none' ? `<details class="card"><summary>Маршрутизация · ${esc(c.referral.route.action)}</summary>${routeBlock()}</details>` : routeBlock();
-  el.innerHTML = alertsBlock() + (urgent ? route : '') + '<div class="row spread work-tools"><b id="layout-name"></b><button class="btn" id="customize">Настроить виджеты</button></div>' + (checkTreatment?treatment:'') + '<div id="modules"></div>' + pilot.forDoctor(c.pilot) + doctorSummaryHTML(c)
+  el.innerHTML = alertsBlock() + (urgent ? route : '') + '<div class="row spread work-tools"><div><h2 id="layout-name"></h2><small id="layout-note"></small></div><button class="btn tool" id="customize">'+editIcon+'Изменить виджеты</button></div>' + (checkTreatment?treatment:'') + '<div id="modules"></div>' + pilot.forDoctor(c.pilot) + doctorSummaryHTML(c)
     + sppvrBlock() + clinicalBlock() + examBlock() + (urgent ? '' : route) + (checkTreatment?'':treatment) + visit;
   mountTransfer(el,c,()=>D.card===c && D.sel===c.patient.id);
   bindOverview();
@@ -755,7 +766,7 @@ function mascotCard(h) {
 const gainBlock = (g) => (!P.home.safety && pilot.gaming() && P.gain > 0 && g ? `<div class="gain big" role="status">+${P.gain} искр ✦</div>${levelBar(g)}` : '');
 
 function pTop() {
-  return `<div class="topbar"><div class="brand">${LOGO}<span>Клинический компас</span></div><div class="read-actions"><button class="guide" aria-label="Как пользоваться"><span class="guide-full">Как пользоваться</span><span class="guide-short">Подсказки</span></button>${readingButton}${themeSwitch()}</div></div>`;
+  return `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div><div class="read-actions"><button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${readingButton}${themeSwitch()}</div></div>`;
 }
 function drawPatient() {
   if(P.lastView !== P.view || ['scale','sppvr'].includes(P.view)) window.scrollTo(0,0); P.lastView = P.view; P.drawnAt = Date.now();
@@ -790,16 +801,27 @@ const phones = (h) => {
     <a class="phone" href="${tel(g.phone)}"><span>${esc(g.label.replace(/\s*\(круглосуточно\)/i, ''))}</span><b>${esc(g.phone)}</b></a></div>`;
 };
 const firstName = (h) => h.name.split(' ')[1] || h.name;
+// Номер врача в демо вымышленный (кода 000 нет), поэтому это не ссылка для звонка.
 const docContact = (h) => {
-  const d = h.safety && h.safety.doctor_contact;
-  if (d && d.phone.replace(/\D/g, '') === '70000000000') return '<p class="small">В демо телефон врача не указан.</p>';
-  return d ? `<a class="phone doc" href="tel:${d.phone.replace(/[^\d+]/g, '')}"><span>${esc(d.label)}<small>${esc(h.doctor.name)}</small></span><b>${esc(d.phone)}</b></a>` : '';
+  const d = h.emergency.doctor_contact;
+  return d ? `<div class="phone doctor-phone"><span>${esc(h.doctor.name)}<small>Ваш врач. Номер вымышленный, для демо</small></span><b>${esc(d.phone)}</b></div>` : '';
 };
+const SIGNAL_STEPS = { delivered: ['Сигнал у врача', 'Он уже в кабинете врача. Когда врач возьмёт его в работу, вы увидите это здесь.'], acknowledged: ['Врач принял сигнал', 'Врач свяжется с вами. Напишите в чат, если что-то изменилось.'] };
+const NO_DUTY = 'Это демо, дежурного врача здесь нет. При угрозе жизни звоните 112.';
 function safetyBanner(h) {
   if (!h.safety) return '';
-  return h.safety.status === 'acknowledged'
-    ? `<div class="banner ok" role="status"><div class="ico">✓</div><div><b>${esc(firstName(h))}, сигнал принят в тестовом кабинете. Реальный врач его не получит.</b><br>Если вам стало хуже или есть угроза жизни, звоните 112.${phones(h)}</div></div>`
-    : `<div class="banner soft survey-result" role="status">${MASCOT('care', 'sm')}<div><b>${esc(firstName(h))}, спасибо за ответы!</b><p>Опросник сохранён в тестовом кабинете. Реальный врач сигнал не получит.</p><strong>При угрозе жизни звоните 112.</strong><div class="phones">${docContact(h)}</div></div></div>`;
+  const st = h.safety.status, done = st === 'acknowledged', [title, text] = SIGNAL_STEPS[st];
+  return `<div class="banner signal ${done ? 'done' : ''}" role="status">${MASCOT('care', 'sm')}<div><h2>${title}</h2><p>${esc(firstName(h))}, ${text[0].toLowerCase() + text.slice(1)}</p>
+    <ol class="signal-steps"><li class="on">Отправлен</li><li class="${done ? 'on' : ''}">Принят врачом</li></ol>
+    <strong>${NO_DUTY}</strong><div class="phones">${docContact(h)}</div>${phones(h)}</div></div>`;
+}
+function offerGuide() {
+  const heading = $('[data-page=today] > .day-heading');
+  try { if (!heading || localStorage.getItem('smartair.guide-seen')) return; } catch { return; }
+  const done = () => { try { localStorage.setItem('smartair.guide-seen', 'yes'); } catch {} };
+  heading.insertAdjacentHTML('afterend', `<div class="guide-offer"><button class="guide guide-hero">${guideCard('Как пользоваться', 'Покажем главное прямо на этом экране')}<i aria-hidden="true">→</i></button><button class="guide-close" aria-label="Скрыть подсказку">×</button></div>`);
+  $('.guide-offer .guide').addEventListener('click', done);
+  $('.guide-close').onclick = () => { done(); $('.guide-offer').remove(); $('.topbar .guide').focus(); };
 }
 function drawPHome() {
   const h = P.home, g = h.game;
@@ -820,8 +842,8 @@ function drawPHome() {
   const msgs = h.messages.map((m) => `<div class="msg ${m.system ? 'system' : m.from_role}">${esc(m.text)}<time>${dTime(m.ts)}</time></div>`).join('');
   const mc = h.safety ? '' : mascotCard(h); P.justGain = 0;
   const sos = P.sosArmed
-    ? `<div class="banner soft"><div class="grow"><b>Отправить тестовый сигнал? Реальный врач его не получит.</b><div class="row" style="margin-top:8px"><button class="btn danger grow" id="sosgo">Да, мне нужна помощь</button><button class="btn" id="sosno">Отмена</button></div></div></div>`
-    : `<p class="sos-line"><button class="linkbtn" id="sos">Мне срочно нужна помощь</button><small>В демо сигнал поступит только в тестовый кабинет. При угрозе жизни звоните 112.</small></p>`;
+    ? `<div class="banner soft sos-ask"><div class="grow"><b>Отправить срочный сигнал врачу?</b><p>Он сразу появится в кабинете: ${esc(h.doctor.name)}. ${NO_DUTY}</p><div class="row" style="margin-top:8px"><button class="btn danger grow" id="sosgo">Отправить сигнал</button><button class="btn" id="sosno">Отмена</button></div></div></div>`
+    : `<p class="sos-line"><button class="btn sos-btn" id="sos">${sosIcon}Мне срочно нужна помощь</button><small>Сигнал сразу появится у врача. При угрозе жизни звоните 112.</small></p>`;
   app.innerHTML = `${pTop()}<div class="pat calm">${safetyBanner(h)}${mc}
     ${cta ? `<button class="btn primary big-cta" ${cta[0]}>${cta[1]}</button>` : ''}
     ${P.diarySaved && !h.safety ? '<p class="card all-done" role="status">Дневник сохранён в демо</p>' : !cta && !h.safety ? '<p class="card all-done" role="status">Все задания на сегодня выполнены</p>' : ''}
@@ -829,15 +851,16 @@ function drawPHome() {
     ${!h.safety && h.pilot ? pilot.quick(h.pilot) : ''}
     ${h.safety ? '' : noticesHTML(h.notices)}${medsFold(h.regimen, P.medsOpen)}
     ${more ? `<details class="fold"><summary>${g.diary_today ? 'Дневник и опросы' : 'Другие опросы'}</summary><div class="fold-b">${more}</div></details>` : ''}
-    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="small muted" style="margin:0 0 8px">${esc(h.doctor.name)}, ${esc(h.doctor.specialty)}. Тестовый чат. Используйте вымышленные данные.</p>
+    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="small muted" style="margin:0 0 8px">${esc(h.doctor.name)}, ${esc(h.doctor.specialty)}. Телефон ${esc(h.emergency.doctor_contact.phone)}, вымышленный. Пишите только вымышленные данные.</p>
       <div class="chat" id="chat">${msgs || '<p class="muted small">Здесь можно написать врачу</p>'}</div>
       <form id="cf" class="row"><input type="text" class="grow" id="ct" placeholder="Сообщение врачу" aria-label="Сообщение врачу"><button class="btn primary">Отправить</button></form></div></details>
     ${sos}
     ${h.pilot ? pilot.panels(h.pilot,h.safety) : ''}
     ${th}${dyn}
-    <p class="foot"><button class="linkbtn" id="lo">Выйти</button></p></div>`;
+    <p class="foot"><button class="linkbtn quit" id="lo">Выйти</button></p></div>`;
   P.refreshHome=drawPHome;
   journey(P,drawPHome);
+  offerGuide();
   patientCue($('.pat.calm'));
   pilot.bindPilot(P,api);
   P.diarySaved=false;
@@ -867,7 +890,7 @@ function drawPHome() {
   const sosB = $('#sos'); if (sosB) sosB.onclick = () => { P.sosArmed = true; drawPatient(); $('#sosno')?.scrollIntoView({block:'center'}); };
   const no = $('#sosno'); if (no) no.onclick = () => { P.sosArmed = false; drawPatient(); };
   const go = $('#sosgo'); if (go) go.onclick = async () => { go.disabled=true; const sent=await api('POST','/api/patient/sos'); if(!sent.ok){go.disabled=false;return toast('Сигнал не отправлен. Проверьте связь.', 'info');} P.sosArmed = false; await loadHome(); drawPatient(); window.scrollTo(0, 0); };
-  $('#cf').onsubmit = async (e) => { e.preventDefault(); const t = $('#ct').value.trim(); if (!t) return; const sent=await api('POST', '/api/patient/messages', { text: t }); if(!sent.ok)return toast('Не удалось отправить сообщение. Повторите попытку.', 'info'); P.messageDraft=''; toast('Сообщение в тестовом кабинете','info'); await loadHome(); P.chatOpen = true; drawPatient(); };
+  $('#cf').onsubmit = async (e) => { e.preventDefault(); const t = $('#ct').value.trim(); if (!t) return; const sent=await api('POST', '/api/patient/messages', { text: t }); if(!sent.ok)return toast('Не удалось отправить сообщение. Повторите попытку.', 'info'); P.messageDraft=''; toast('Сообщение отправлено врачу','info'); await loadHome(); P.chatOpen = true; drawPatient(); };
   const ch = $('#chat'); if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
@@ -876,7 +899,7 @@ function drawIntro() {
   app.innerHTML = `<div class="pat">${readingButton}${themeSwitch()}<button class="back" id="back" aria-label="Назад">←</button>
     <h2 style="margin-top:14px">${esc(P.spp.title)}</h2>
     <div class="card"><p>Вопросы о том, как вы себя чувствовали ${esc(P.spp.period)}. Здесь нет правильных и неправильных ответов, выбирайте то, что ближе всего.</p>
-      <p class="small muted">Ответы появятся в тестовом кабинете врача. Опросник не ставит диагноз: решения принимает врач.</p>
+      <p class="small muted">Ответы сразу появятся в кабинете врача. Опросник не ставит диагноз: решения принимает врач.</p>
       
       <button class="btn primary" style="width:100%" id="begin">Начать</button></div></div>`;
   $('#lo') && ($('#lo').onclick = logout);
@@ -982,7 +1005,7 @@ function drawSResult() {
   if (!shouldShowMetrics(r, P.home.safety)) return drawSafety();
   const clinDone = P.home.sppvr.clinical_done;
   app.innerHTML = `${pTop()}<div class="pat"><div class="card" style="text-align:center">${MASCOT(P.gain > 0 ? 'happy' : 'wave', 'lg')}<h2>${esc(firstName(P.home))}, благодарим за заполнение опросника</h2>
-    <div class="submission-status" role="status">✓ Сохранено в тестовом кабинете</div>
+    <div class="submission-status" role="status">✓ Ответы у врача</div>
     <p class="muted">Если вам станет хуже, свяжитесь с врачом.</p>${gainBlock(P.home.game)}
     ${r.retry_suggested ? '<p class="small muted">Врач может попросить вас уточнить некоторые ответы.</p>' : ''}</div>
     <button class="btn primary" style="width:100%;margin-bottom:14px" id="ok">На главную</button>
@@ -1161,9 +1184,8 @@ function drawMeds() {
 function drawSafety() {
   const h = P.home;
   app.innerHTML = `<div class="safety" role="status">${readingButton}${themeSwitch()}${MASCOT('care', 'lg')}
-    <p class="small">Учебный прототип: контакты требуют проверки командой.</p>
     <h1>${esc(firstName(h))}, благодарим за заполнение опросника</h1>
-    <p class="sf-p">Рекомендуем связаться с врачом. Ответы доступны в тестовом кабинете. Реальный врач не получит этот сигнал.</p>
+    <p class="sf-p">Рекомендуем связаться с врачом. Ваши ответы и сигнал уже в кабинете врача. ${NO_DUTY}</p>
     <div class="phones">${docContact(h)}</div>
     <p class="sf-p small">Если станет хуже или вам нужна помощь прямо сейчас, позвоните:</p>
     ${phones(h)}
@@ -1200,7 +1222,7 @@ function drawResult() {
   if (P.home.safety || r.alert) return drawSafety();
   app.innerHTML = `${pTop()}<div class="pat">
     <div class="card" style="text-align:center">${MASCOT(P.gain > 0 ? 'happy' : 'wave', 'lg')}<div class="muted">${esc(def.name)}</div><div class="big">${r.total} <span class="muted" style="font-size:calc(16px * var(--reader,1))">из ${def.max}</span></div>
-      <p class="muted">Результат в тестовом кабинете. Обсудите его с врачом.</p>${gainBlock(P.home.game)}</div>
+      <p class="muted">Врач уже видит результат. Обсудите его на приёме.</p>${gainBlock(P.home.game)}</div>
     <button class="btn primary" style="width:100%" id="ok">На главную</button></div>`;
   $('#ok').onclick = () => { P.view = 'home'; drawPatient(); };
 }
@@ -1294,9 +1316,9 @@ document.addEventListener('click',e=>{
     ['[data-page=today] > [data-diary]','Дневник','Отметьте самочувствие и сохраните запись.'],
     ['#brief > summary','Сегодня тяжело','Можно оставить короткую отметку. Опрос остаётся доступен.'],
     ['.fold:has(.qrow) > summary',$('.fold:has(.qrow) > summary')?.textContent,$('.qrow[data-diary]')?'Добавьте запись за сегодня или пройдите опрос.':'Раскройте список и выберите опрос.'],
-    ['.fold:has(#cf) > summary','Связь с врачом','Это тестовый чат. Пишите только вымышленные данные.'],
+    ['.fold:has(#cf) > summary','Связь с врачом','Врач увидит сообщение в карте. Пишите только вымышленные данные.'],
     ['.meds-fold > summary','Лекарства и БАДы','Отмечайте приём и ведите список. Врач увидит изменения.'],
-    ['#sos','Срочный сигнал','Сигнал тестовый. При угрозе жизни звоните 112.'],
+    ['#sos','Срочный сигнал','Сигнал сразу появится у врача в кабинете. Это демо, при угрозе жизни звоните 112.'],
     ['#benefit > summary','Скидка · демо','Один день — один зачёт. Скидка условная.'],
     ['#new-entry','История','Добавьте запись за сегодня. Прошлые дни можно открыть в календаре.'],
     ['#appearance > summary','Оформление','Здесь меняются палитра, ночной режим и вид главной.'],
@@ -1307,7 +1329,7 @@ document.addEventListener('click',e=>{
     ['.therapy-fold > summary','Моя терапия','Здесь указаны назначение и схема приёма.'],
     ['.dynamics-fold > summary','Моя динамика','Сравните результаты опросов на графиках.'],
 
-    ['#sosgo','Подтверждение','Это тестовый сигнал. Для возврата без отправки выберите «Отмена».'],
+    ['#sosgo','Подтверждение','Врач увидит сигнал сразу. Для возврата без отправки выберите «Отмена».'],
     ['.foot .choose-plush','Персонаж','Выберите помощника или отключите персонажей.'],
     ['#lo','Смена роли','Выйдите, чтобы открыть кабинет врача.']
   ]).filter(([selector])=>$(selector) && !$(selector).closest('[hidden]:not([data-page]):not([data-rail]):not(#mis-draft)') && (selector!=='.return-list'||matchMedia('(max-width:900px)').matches));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreScale, scoreSppvr, checkDrug, medClasses, evaluateAlerts, evaluateReferral, adherence } from '../src/engine.js';
+import { RULES, scoreScale, scoreSppvr, checkDrug, medClasses, evaluateAlerts, evaluateReferral, adherence } from '../src/engine.js';
 import { analyze } from '../src/protocol.js';
 import { gameOf } from '../src/game.js';
 
@@ -142,4 +142,10 @@ test('демо-случай Марии: этап в карточке согла�
     assert.ok(card.referral.reasons.some((r) => r.id === 'ref_no_response'));
     assert.ok(!card.analysis.notes.some((n) => /Недостаточно данных/.test(n)));
   } finally { server.emit('close'); db.close(); }
+});
+
+test('срочный сигнал пациента открывается у врача на весь экран, телефон врача в демо вымышленный', () => {
+  const hit = evaluateAlerts({ scales: { phq9: [], gad7: [] }, events: { sos: true } }).find((h) => h.rule_id === 'sos');
+  assert.ok(hit.actions.includes('notify_doctor') && hit.actions.includes('fullscreen'));
+  assert.match(RULES.safety.doctor_contact.phone, /^\+7 \(000\) /);
 });

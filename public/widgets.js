@@ -57,6 +57,7 @@ export function widgets(root,c,uid,forced){
   }
   source.summary.querySelectorAll('.summary-panel').forEach((el,i)=>el.hidden=!cfg.fields[i]);
   root.querySelector('#layout-name').textContent=titles[state.id];
+  root.querySelector('#layout-note').textContent=state.layouts[state.id]?'Ваша раскладка':'Раскладку предложили мы, её можно менять';
  }
  apply();
  root.querySelector('#customize').onclick=()=>{
