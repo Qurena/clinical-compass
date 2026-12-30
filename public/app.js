@@ -10,11 +10,14 @@ import {sheepHTML} from './mascot/sheep.js?v=1';
 import {patientMetricsHTML, shouldShowMetrics} from './patient-metrics.js?v=1';
 import {doctorSummaryHTML} from './doctor-summary.js?v=1';
 import {createAlertSound} from './alert-sound.js?v=1';
+import {createDemoSession, isFresh} from './demo-session.js?v=1';
 import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const doctorAlertSound = createAlertSound();
+const demoSession = createDemoSession((() => { try { return localStorage; } catch { return null; } })());
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => demoSession.touch(!!D.me), { capture: true, passive: true });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dShort = (ts) => new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
 const dClock = (ts) => new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -28,6 +31,7 @@ async function api(method, path, body, timeoutMs = 0) {
   try { r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, ...(controller ? { signal: controller.signal } : {}) }); }
   catch { failure();return { ok: false, status: 0, data: { error: 'network' } }; }
   finally { if (timeout) clearTimeout(timeout); }
+  demoSession.sync(r.headers.get('Date'));
   const data = await r.json().catch(() => ({}));
   if(!r.ok)failure();
   if (r.status === 401 && path !== '/api/login' && path !== '/api/me') { location.reload(); }
@@ -121,13 +125,15 @@ async function boot() {
     $('#retry-connection').onclick = boot;
     return;
   }
+  const since = demoSession.enter();
   if (!me.ok) return renderLogin();
+  D.since = since;
   if (me.data.role === 'doctor') return doctorApp(me.data);
   return patientApp(me.data);
 }
 
 // =============== ВРАЧ ===============
-const D = { list: [], sel: null, card: null, tab: 'overview', live: false, es: null, dismissed: new Set(), showRaw: false, spp: null, verify: null };
+const D = { list: [], sel: null, card: null, tab: 'overview', live: false, es: null, dismissed: new Set(), since: 0, showRaw: false, spp: null, verify: null };
 const ansTxt = (q, v) => (v === null || v === undefined ? 'пропуск' : (((q.options || D.spp.options).find((o) => o.v === v) || {}).t ?? v));
 const optTxt = (key, v) => { const f = (D.spp.clinical || {})[key]; if (v === null || v === undefined || !f) return 'нет ответа'; const o = [...(f.options || []), ...(f.exclusive || [])].find((x) => x.v === v); return o ? o.t : v; };
 const ANSWER_TXT = (q, v) => ((q.options || D.spp.options).find((o) => o.v === v) || {}).t ?? v;
@@ -138,7 +144,8 @@ async function doctorApp(me) {
   await refreshList();
   if (D.list.length) {
     D.sel = (['doctor','review'].includes(phase())?D.list.find(p=>p.name.includes('Соколова')):null)?.id??D.list[0].id;
-    if(D.list.some(p=>p.open_alerts.some(a=>a.severity==='red')))D.sel=D.list.find(p=>p.open_alerts.some(a=>a.severity==='red')).id;
+    const urgent=D.list.find(p=>p.open_alerts.some(a=>a.severity==='red'&&isFresh(a,D.since)));
+    if(urgent)D.sel=urgent.id;
     await loadCard();
   }
   connectStream();
@@ -158,7 +165,12 @@ function connectStream() {
   es.onerror = () => { D.live = false; paintLive(); };
   es.onmessage = async (e) => {
     const ev = JSON.parse(e.data);
-    if (ev.type === 'alert') {
+    const known = D.list.flatMap((p) => p.open_alerts).find((a) => a.id === (ev.type === 'alert' ? ev.alert.id : ev.alert_id));
+    // Сигнал прошлой сессии (или повтор уже показанного) только обновляет список, без звука и всплывающих окон.
+    const quiet = ev.type === 'alert' ? !isFresh(ev.alert, D.since) || (ev.alert.repeat_ts && known && isFresh(known, D.since))
+      : ev.type === 'escalation' && known && !isFresh(known, D.since);
+    if (quiet) { /* ниже обновятся список и карта */ }
+    else if (ev.type === 'alert') {
       const a = ev.alert;
       const name = a.patient_name || (D.list.find((p) => p.id === a.patient_id) || {}).name || 'Пациент';
       const s = SEV[a.severity] || SEV.yellow;
@@ -255,7 +267,7 @@ async function showMetrics() {
 function maybeOverlay() {
   const old = $('#overlay'); if (old) {old.remove();app.inert=false;}
   const c = D.card; if (!c) return;
-  const live = c.alerts.filter((x) => x.severity === 'red' && !x.ack_ts && JSON.parse(x.actions).includes('fullscreen') && !D.dismissed.has(x.id));
+  const live = c.alerts.filter((x) => x.severity === 'red' && !x.ack_ts && isFresh(x, D.since) && JSON.parse(x.actions).includes('fullscreen') && !D.dismissed.has(x.id));
   if (!live.length) return;
   const a = live[0];
   const dismissAll = () => live.forEach((x) => D.dismissed.add(x.id));
