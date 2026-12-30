@@ -1,0 +1,26 @@
+.plush-picker{background:var(--bg);color:var(--ink);border:none;border-radius:var(--radius);width:min(500px,95vw);max-width:95vw;max-height:92dvh;padding:18px;box-shadow:var(--shadow)}
+.plush-picker::backdrop{background:rgba(39,31,35,.35)}
+.plush-picker h2{margin:0}
+.plush-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.plush-options button{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 2px;font-weight:600;font-size:14px;min-height:44px}
+.plush-options [aria-pressed=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:var(--primary-soft)}
+.plush-options img{width:100%;height:clamp(76px,22vw,125px);object-fit:contain;display:block;margin-bottom:6px}
+.plush-options button:last-child{grid-column:1/-1}
+.sheep[role=button]{cursor:pointer}
+.sheep[hidden],.mascot-card[hidden]{display:none!important}
+.sheep[data-current]:not([data-current=sheep]) img{object-fit:contain}
+.sheep[data-current]:not([data-current=sheep])[data-pose=wave] img{aspect-ratio:430/480}
+.sheep[data-current]:not([data-current=sheep])[data-pose=cheer] img{aspect-ratio:448/480}
+.sheep[data-current]:not([data-current=sheep])[data-pose=happy] img{aspect-ratio:1}
+.sheep[data-current]:not([data-current=sheep])[data-pose=care] img{aspect-ratio:445/480}
+@media(max-width:360px){.plush-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.welcome .choose-plush{margin-top:10px;text-align:left}
+.plush-options button:last-child{grid-column:auto}
+.vote-choice{display:block;margin:12px 0 4px;cursor:pointer;font-weight:600}
+.vote-choice input{accent-color:var(--primary);width:18px;height:18px;vertical-align:middle}
+.vote-row{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:10px;margin:10px 0}
+.vote-row img{width:36px;height:46px;object-fit:contain}
+.vote-row .progress{margin-top:4px;height:5px}
+@media(min-width:450px){.plush-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:449px){.plush-options button:last-child{grid-column:span 2}}
+@media(max-width:360px){.plush-options button:last-child{grid-column:auto}}
