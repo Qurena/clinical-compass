@@ -189,3 +189,6 @@ html.night body{isolation:isolate}
 .enlarged #app .route-nav em{position:static;margin:0}
 .badge,.welcome small{font-size:12px}
 .pilot .options-brief label{min-height:44px;display:inline-flex;align-items:center;gap:6px}
+/* Рисунок в шапке гаснет перед кнопками, линия внизу остаётся во всю ширину */
+#app .wire-wide{--free:470px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - var(--free)),transparent calc(100% - var(--free) + 40px)) top/100% calc(100% - 20px) no-repeat,linear-gradient(#000,#000) bottom/100% 20px no-repeat;mask:linear-gradient(90deg,#000 calc(100% - var(--free)),transparent calc(100% - var(--free) + 40px)) top/100% calc(100% - 20px) no-repeat,linear-gradient(#000,#000) bottom/100% 20px no-repeat}
+#app .topbar:has(.doctor-account) .wire-wide{--free:1000px}
