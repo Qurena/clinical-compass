@@ -279,6 +279,7 @@ export function makeService(db) {
         gad7: scales.gad7[0] ? scales.gad7[0].total : null,
         on_therapy: !!rx, adherence: adhOf(diary).pct, referral: ref.level,
         color: ['none', 'yellow', 'orange', 'red'][state],
+        lastMessage: db.prepare("SELECT MAX(id) AS id FROM messages WHERE patient_id=? AND from_role='patient' AND ts >= COALESCE((SELECT MIN(ts) FROM audit WHERE action='seed'),0)").get(pid).id,
         open_alerts: oa.map((a) => ({ id: a.id, severity: a.severity, title: a.title, created_ts: a.created_ts, escalated: !!a.escalated }))
       };
     }).sort((a, b) => (RANK[b.color] || 0) - (RANK[a.color] || 0) || b.open_alerts.length - a.open_alerts.length);
@@ -623,6 +624,7 @@ export function makeService(db) {
         history: scales[id].map((r) => ({ ts: r.ts, total: r.total, band: r.band })).reverse(),
         due: !scales[id][0] || Date.now() - scales[id][0].ts > 14 * DAY
       })),
+      records: diaryOf(pid,400).map(({ts,mood,anxiety,sleep_hours,note})=>({ts,mood,anxiety,sleep_hours,note})).reverse(),
       diary: diary.slice(0, 14).map((r) => ({ ts: r.ts, mood: r.mood, anxiety: r.anxiety, sleep_hours: r.sleep_hours })).reverse(),
       adherence: adhOf(diary),
       side_effects: DRUGS.aviandr.adverse_events,
@@ -659,3 +661,4 @@ export function makeService(db) {
   return { recordAdvice, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit,
     submitScale, sppvrStart, submitEarlySafety, submitSppvr, submitClinical, submitDiary, sos, postMessage, patientHome, ackAlert, markRead, checkEscalation, metrics, raiseAlerts, openAlerts, activeRx, scalesOf, sppvrOf, diaryOf, analysisOf, configVersion };
 }
+

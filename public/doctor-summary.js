@@ -11,9 +11,9 @@ export function doctorSummaryHTML(c) {
   const gadRow = s?.gad7 ? `<p><b>GAD-7</b> · ${s.gad7.from} → ${s.gad7.to}</p>` : '';
   const adherence = s?.adherence_since?.pct != null ? `<p><b>Дневник приёма</b> · принято ${s.adherence_since.pct}% запланированных доз</p>` : '';
   const renderChanges = (items) => items.map((x) => `<li><b>${esc(x.dir || x.tag)}</b><div>${esc(date(s.prev_ts))}: ${esc(x.from)} → ${esc(date(s.cur_ts))}: ${esc(x.to)}</div></li>`).join('');
-  const changedRows = renderChanges(changed.slice(0,3));
+  const changedRows = changed.length;
   const comparisons = s?.prev_ts
-    ? changedRows ? `<p><b>Изменившиеся ответы: ${changed.length}</b></p><ul class="summary-list">${changedRows}</ul>${changed.length > 3 ? `<details><summary>Ещё ${changed.length-3}</summary><ul class="summary-list">${renderChanges(changed.slice(3))}</ul></details>` : ''}`
+    ? changedRows ? `<details><summary>Изменившиеся ответы (${changed.length})</summary><ul class="summary-list">${renderChanges(changed)}</ul></details>`
       : '<p>Изменений в сопоставимых ответах нет.</p>'
     : '<p>Для сравнения ответов пока недостаточно данных.</p>';
   const diary = (c.diary || []).filter((x) => x.ts > since).sort((a,b) => b.ts-a.ts)[0];

@@ -1,0 +1,24 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Репетиция переноса</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/reading.css"><link rel="stylesheet" href="/journey.css">
+<style>body{max-width:1100px;margin:auto;padding:5vw 20px}main{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}section{min-width:0}textarea{width:100%}#days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:20px 0}#days b{text-align:center;padding:10px 0;background:#def1eb;border-radius:9px}#days .gap{background:#eee;color:#656575}#days .event{background:#ffe1bd}select{padding:8px}h1{margin:24px 0}</style>
+<a href="/">← Демо SmartAIR</a><h1>Повторный приём</h1><p>Вымышленный пример · 1–14 декабря 2026 · Только для тренировки. Буфер обмена общий с другими приложениями.</p>
+<main><section class="card doctor-summary"><h2>Дневник № 17</h2><div id="days"></div>Нет записей 4, 8 и 9 декабря. 6 декабря отмечена одна доза из двух, 10 декабря отмечена сонливость.</section>
+<section class="card"><h2>Тестовая карта</h2><p>Условное поле, без подключения к МИС. Текст исчезнет при перезагрузке.</p>
+<label>Карта <select id="person"><option>№ 17</option><option>№ 18</option></select></label><p>Вставьте текст и проверьте последнюю строку.</p>
+<textarea id="entry" aria-label="Поле тестовой карты" rows="10"></textarea><button class="btn primary" id="verify">Проверить вставку</button><p id="result" role="status"></p></section></main>
+<script type="module">
+import {draft,mountTransfer} from './transfer.js';
+const now=Date.UTC(2026,11,14,12);
+const c={patient:{name:'Пример',id:17},diary:[]};
+for(let i=1;i<=14;i++){
+ const gap=[4,8,9].includes(i);
+ document.querySelector('#days').innerHTML+='<b class="'+(gap?'gap':[6,10].includes(i)?'event':'')+'">'+i+'</b>';
+ if(!gap)c.diary.push({ts:Date.UTC(2026,11,i,10),doses_planned:2,doses_taken:i===6?1:2,side_effects:i===10?['сонливость']:[]});
+}
+mountTransfer(document,c,()=>true,now);
+
+const person=document.querySelector('#person'),entry=document.querySelector('#entry'),result=document.querySelector('#result');
+person.onchange=()=>{entry.value='';result.textContent='Сверьте номер карты. Предыдущий текст может остаться в буфере.'};
+entry.oninput=()=>result.textContent='';
+document.querySelector('#verify').onclick=()=>result.textContent=person.selectedIndex?'Выбрана другая карта. Не сохраняйте запись.':entry.value===draft(c,now)?'Карта и весь текст совпали. В МИС ничего не отправлено.':'Текст не совпадает с исходным. Проверьте начало и конец.';
+</script></html>
