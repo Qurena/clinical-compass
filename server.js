@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, seed, verifyPassword, verifyAudit, audit } from './src/db.js';
 import { makeService } from './src/service.js';
 import { SCALES, SPPVR } from './src/engine.js';
+import { recognizeMeds } from './src/medrecognize.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -171,6 +172,12 @@ export function createApp(dbPath) {
       }
       if (m === 'POST' && path === '/api/patient/sppvr/clinical') {
         const r = svc.submitClinical(user.id, await readBody(req));
+        return send(res, r.error ? 400 : 200, r);
+      }
+      // Фото остаётся на устройстве: сюда приходит только распознанный текст, он не сохраняется
+      if (m === 'POST' && path === '/api/patient/meds/recognize') return send(res, 200, { candidates: recognizeMeds((await readBody(req)).text) });
+      if (m === 'POST' && path === '/api/patient/meds') {
+        const r = svc.addPatientMeds(user.id, await readBody(req));
         return send(res, r.error ? 400 : 200, r);
       }
       if (m === 'POST' && path === '/api/patient/diary') return send(res, 200, svc.submitDiary(user.id, await readBody(req)));

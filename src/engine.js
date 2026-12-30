@@ -11,6 +11,7 @@ export const SCALES = load('scales.json');
 export const PLANS = load('plans.json');
 export const DDI = load('ddi.json');
 export const DRUGS = { aviandr: load('drug_aviandr.json') };
+export const DRUG_NAMES = load('drug_names.json');
 export const RULES = load('rules.json');
 export const T = RULES.thresholds;
 
@@ -170,12 +171,19 @@ export function deriveClinical(c = {}) {
 
 // ---------- взаимодействия и препарат ----------
 
-/** Определяет классы препарата по названию (справочник ddi.json). Неизвестные: classes = [], known = false. */
+const nameIn = (n, x) => new RegExp(`(^|[^a-zа-я])${x.toLowerCase().replace(/ё/g, 'е')}([^a-zа-я]|$)`).test(n);
+const OTHER_NAMES = DRUG_NAMES.with_rules.map((d) => ({ inn: d.inn, names: [...(d.brands || []), ...(d.aliases || []), ...(d.latin || [])] }));
+const OWN_NAMES = DRUG_NAMES.own.flatMap((d) => [d.inn, ...(d.brands || []), ...(d.latin || [])]);
+
+/** Определяет классы препарата по названию (справочник ddi.json; торговые названия — drug_names.json). Неизвестные: classes = [], known = false. */
 export function medClasses(name) {
-  const n = String(name || '').toLowerCase();
+  const n = String(name || '').toLowerCase().replace(/ё/g, 'е');
   for (const [k, classes] of Object.entries(DDI.dictionary)) {
     if (n.includes(k)) return { classes, known: true };
   }
+  const other = OTHER_NAMES.find((d) => d.names.some((x) => nameIn(n, x)));
+  if (other) return { classes: DDI.dictionary[other.inn], known: true };
+  if (OWN_NAMES.some((x) => nameIn(n, x))) return { classes: [], known: true };
   return { classes: [], known: false };
 }
 

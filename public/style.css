@@ -518,3 +518,15 @@ details.menu > summary { max-width: 100%; }
   details.menu { max-width: 60vw; }
   details.menu > summary { max-width: 60vw; }
 }
+
+/* Лекарства по фото упаковки */
+.photo-hint { display: grid; gap: 6px; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.photo-btn { display: block; position: relative; text-align: center; cursor: pointer; }
+.photo-btn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photo-btn:focus-within { outline: 3px solid var(--primary); outline-offset: 2px; }
+.photo-manual { display: grid; gap: 8px; }
+.photo-list { list-style: none; margin: 8px 0; padding: 0; }
+.photo-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.progress.busy i { width: 35%; animation: photo-busy 1.4s ease-in-out infinite alternate; }
+@keyframes photo-busy { to { margin-left: 65%; } }
+@media (prefers-reduced-motion: reduce) { .progress.busy i { animation: none; } }
