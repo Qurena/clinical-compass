@@ -10,6 +10,7 @@ import {sheepHTML} from './mascot/sheep.js?v=1';
 import {patientMetricsHTML, shouldShowMetrics} from './patient-metrics.js?v=1';
 import {doctorSummaryHTML} from './doctor-summary.js?v=1';
 import {createAlertSound} from './alert-sound.js?v=1';
+import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -468,7 +469,7 @@ function drugBlock() {
   else head = [AV[0], AV[1], adv.title || 'Рекомендации по Авиандру нет'];
   const inter = d.interactions.map((i) => `<li class="ddi ${i.status}"><span class="chip-st ${i.status}">● ${DDI_LBL[i.status] || i.status}</span> <b>${esc(i.meds.join(', '))}:</b> ${esc(i.text)}<div class="small">${esc(i.action)}</div><div class="small muted">Источник: ${esc(i.source)}</div>${i.needs_verification ? '<div class="small chk-warn">Нужна проверка по инструкции и литературе.</div>' : ''}</li>`).join('');
   const gaps = (d.gaps || []).map((g) => `<li>${esc(g)}</li>`).join('');
-  const meds = c.patient.meds.map((m, i) => `<span class="chip-med">${esc(m.name)}${m.known === false ? ' <i title="нет в справочнике">?</i>' : ''}${m.source === 'patient' ? ' <i title="со слов пациента, не сверено">п</i>' : ''}<button type="button" data-rmmed="${i}" aria-label="Удалить ${esc(m.name)}">×</button></span>`).join('') || '<span class="muted small">другие препараты не внесены</span>';
+  const meds = c.patient.meds.map((m, i) => `<span class="chip-med">${esc(m.name)}${m.known === false ? ' <i title="нет в справочнике">?</i>' : ''}${m.source === 'patient' ? ' <i title="со слов пациента, не сверено">п</i>' : ''}${m.via === 'photo' ? ' <i title="название прочитано с фото упаковки и подтверждено пациентом">фото</i>' : ''}<button type="button" data-rmmed="${i}" aria-label="Удалить ${esc(m.name)}">×</button></span>`).join('') || '<span class="muted small">другие препараты не внесены</span>';
   let action;
   if (act) action = `<div class="banner ok"><div class="ico">✓</div><div class="grow">Назначен врачом ${dTime(act.started_ts)}${act.override_reason ? ' · вне инструкции: ' + esc(act.override_reason) : ''}</div><button class="btn small" id="stoprx" data-rx="${act.id}">Отменить терапию</button></div>`;
   else action = `${adv.state ? `<div class="row" style="margin-bottom:8px"><input type="text" id="advr" class="grow" placeholder="Причина (для «изменить» и «отклонить»)" aria-label="Причина"><button class="btn small" data-adv="confirm">Принять рекомендацию</button><button class="btn small" data-adv="change">Изменить</button><button class="btn small" data-adv="dismiss">Отклонить</button></div>` : ''}<div class="row"><button class="btn primary" id="rx" ${rcm.prescribe_blocked ? 'disabled' : ''}>${adv.state === 'consider' ? 'Назначить Авиандр…' : 'Назначить Авиандр вручную…'}</button><span class="small muted">Система только предлагает, назначает врач.</span></div>`;
@@ -744,6 +745,7 @@ function drawPatient() {
   if (P.view === 'submitting') return drawSubmitPending();
   if (P.view === 'c7') return drawC7();
   if (P.view === 'clin') return drawClin();
+  if (P.view === 'meds') return drawMeds();
   if (P.view === 'safety') return drawSafety();
   if (P.view === 'scale') return drawScale();
   if (P.view === 'result') return drawResult();
@@ -778,6 +780,7 @@ function drawPHome() {
   const row = (attr, name, hint) => `<button class="qrow" ${attr}><span><b>${esc(name)}</b><small>${esc(hint)}</small></span><i>›</i></button>`;
   const more = (cta && cta[0] === 'data-sppvr' ? '' : row('data-sppvr', 'Опросник СППВР', `${h.sppvr.total} вопросов, отвечайте в своём темпе`))
     + (h.sppvr.history && h.sppvr.history.length && !h.sppvr.clinical_done ? row('data-clin', 'О здоровье и лекарствах', 'по желанию, помогает врачу') : '')
+    + (h.sppvr.clinical_done ? row('data-meds', 'Добавить лекарство', 'по фото упаковки или вручную') : '')
     + h.scales.filter((s) => !(cta && cta[0] === `data-scale="${s.id}"`)).map((s) => row(`data-scale="${s.id}"`, s.name, s.purpose)).join('')
     + (g.diary_today ? row('data-diary', 'Ещё одна запись', 'Сегодня дневник уже заполнен') : '');
   const th = h.therapy ? `<details class="fold therapy-fold"><summary>Моя терапия</summary><div class="fold-b"><b>${esc(h.therapy.drug)}</b><div class="small muted">${esc(h.therapy.regimen)}</div>
@@ -811,6 +814,7 @@ function drawPHome() {
   app.querySelectorAll('[data-clin]').forEach((b) => (b.onclick = () => { P.clinFrom = 'home'; P.view = 'clin'; P.cstep = 0; P.clin = {}; drawPatient(); }));
   const sp = app.querySelector('[data-sppvr]'); if (sp) app.querySelectorAll('[data-sppvr]').forEach((b) => (b.onclick = () => { P.view = 'intro'; drawPatient(); }));
   app.querySelectorAll('[data-scale]').forEach((b) => (b.onclick = () => { P.view = 'scale'; P.sc = b.dataset.scale; P.step = 0; P.answers = []; drawPatient(); }));
+  app.querySelectorAll('[data-meds]').forEach((b) => (b.onclick = () => openMeds('home')));
   app.querySelectorAll('[data-diary]').forEach((b) => (b.onclick = () => { P.view = 'diary'; P.diary ??= { mood: 5, anxiety: 5, sleep_hours: 7, doses_taken: h.therapy ? null : 0, side_effects: [], note: '' }; drawPatient(); }));
   const chatField = $('#ct');
   chatField.value = P.messageDraft || '';
@@ -977,9 +981,10 @@ function drawClin() {
     const on = (v) => (f.multi ? (cur || []).includes(v) : cur === v);
     const opts = [...f.options, ...(f.exclusive || [])];
     let extra = '';
+    if (k === 'meds_status' && ['dont_know_name', 'dont_remember'].includes(cur)) extra = '<div class="photo-hint"><b>Упаковка рядом?</b><span class="small muted">Сфотографируйте её, и мы попробуем прочитать название.</span><button type="button" class="btn" data-photo>Сфотографировать упаковку</button></div>';
     if (k === 'meds_status' && cur === 'taking') {
       P.clin.meds = P.clin.meds || [{}];
-      extra = `<div class="small muted" style="margin:6px 0">Название с упаковки. Если не знаете, оставьте поле пустым и напишите, для чего принимаете.</div>${P.clin.meds.map((m, i) => `<div class="medrow"><input type="text" data-med="${i}" data-f="name" placeholder="Название" value="${esc(m.name || '')}" aria-label="Название лекарства ${i + 1}"><input type="text" data-med="${i}" data-f="dose" placeholder="Доза" value="${esc(m.dose || '')}" aria-label="Доза ${i + 1}"><input type="text" data-med="${i}" data-f="purpose" placeholder="Для чего" value="${esc(m.purpose || '')}" aria-label="Для чего ${i + 1}"></div>`).join('')}<button class="linkbtn" id="addmed">Добавить ещё лекарство</button>`;
+      extra = `<div class="small muted" style="margin:6px 0">Название с упаковки. Если не знаете, оставьте поле пустым и напишите, для чего принимаете.</div>${P.clin.meds.map((m, i) => `<div class="medrow"><input type="text" data-med="${i}" data-f="name" placeholder="Название" value="${esc(m.name || '')}" aria-label="Название лекарства ${i + 1}"><input type="text" data-med="${i}" data-f="dose" placeholder="Доза" value="${esc(m.dose || '')}" aria-label="Доза ${i + 1}"><input type="text" data-med="${i}" data-f="purpose" placeholder="Для чего" value="${esc(m.purpose || '')}" aria-label="Для чего ${i + 1}"></div>`).join('')}<div class="row"><button type="button" class="btn small" data-photo>Сфотографировать упаковку</button><button class="linkbtn" id="addmed">Добавить ещё лекарство</button></div>`;
     }
     return `<fieldset class="cq"><legend>${esc(f.text)}</legend>${f.multi ? '<div class="small muted">Можно выбрать несколько</div>' : ''}<div class="opts">${opts.map((o) => `<button type="button" class="opt ${on(o.v) ? 'on' : ''}" data-k="${k}" data-v="${esc(String(o.v))}" aria-pressed="${on(o.v)}">${esc(o.t)}</button>`).join('')}</div>${extra}</fieldset>`;
   };
@@ -1000,7 +1005,8 @@ function drawClin() {
     } else P.clin[k] = P.clin[k] === v ? undefined : v;
     drawClin();
   }));
-  app.querySelectorAll('[data-med]').forEach((inp) => (inp.oninput = () => { P.clin.meds[Number(inp.dataset.med)][inp.dataset.f] = inp.value; }));
+  app.querySelectorAll('[data-med]').forEach((inp) => (inp.oninput = () => { const m = P.clin.meds[Number(inp.dataset.med)]; m[inp.dataset.f] = inp.value; if (inp.dataset.f === 'name') delete m.via; }));
+  app.querySelectorAll('[data-photo]').forEach((b) => (b.onclick = () => openMeds('clin')));
   const am = $('#addmed'); if (am) am.onclick = () => { P.clin.meds.push({}); drawClin(); };
   const back = () => { if(P.cstep){ P.cstep--;window.scrollTo(0,0);drawClin();return; } P.view = P.clinFrom || 'home'; drawPatient(); };
   $('#back').onclick = back;
@@ -1022,6 +1028,84 @@ function drawClin() {
   };
   $('#cnext').onclick = () => { if (!last) { P.cstep++; window.scrollTo(0,0); return drawClin(); } send(); };
   if($('#cskip'))$('#cskip').onclick = send;
+}
+// Лекарства по фото упаковки. Название предлагает система, подтверждает пациент; проверку взаимодействий видит врач.
+function openMeds(from) {
+  P.mp = { from, items: [], stage: 'pick', found: [], all: null, run: 0 };
+  P.view = 'meds'; drawPatient(); window.scrollTo(0, 0);
+}
+function closeMeds(view) { P.mp.run++; stopPhotoReader(); P.view = view; drawPatient(); window.scrollTo(0, 0); }
+function drawMeds() {
+  const m = P.mp;
+  const pick = (label, cls) => `<label class="btn ${cls} photo-btn">${label}<input type="file" accept="image/*" id="mfile"></label>`;
+  const manual = (title) => `<form id="mform" class="photo-manual"><b>${title}</b><input type="text" id="mname" maxlength="80" placeholder="Название с упаковки" aria-label="Название лекарства" value="${esc(m.draft ? m.draft.name : '')}"><input type="text" id="mdose" maxlength="60" placeholder="Доза, например 50 мг" aria-label="Доза" value="${esc(m.draft ? m.draft.dose : '')}"><button class="btn" style="width:100%">Добавить в список</button></form>`;
+  let body;
+  if (m.stage === 'busy') body = `<div class="card" role="status"><b>Читаем упаковку…</b><p class="small muted">Обычно это занимает несколько секунд, в первый раз дольше. Фото остаётся на вашем устройстве.</p><div class="progress busy"><i></i></div></div>`;
+  else if (m.stage === 'found') body = `<div class="card"><b>${m.found.length > 1 ? 'Нашли несколько названий. Какое на вашей упаковке?' : m.found[0].exact ? 'Это ваше лекарство?' : 'Прочитали не совсем уверенно. Это ваше лекарство?'}</b>
+      <div class="opts" style="margin-top:10px">${m.found.map((f, i) => `<button class="opt" data-pick="${i}"><b>${esc(f.name)}</b>${f.dose ? ` · ${esc(f.dose)}` : ''}</button>`).join('')}<button class="opt" data-pick="no">Нет, другое</button></div>
+      <p class="small muted">Сверьте название с упаковкой: система может ошибиться.</p></div>`;
+  else {
+    const msg = { none: 'Не удалось найти знакомое название. Попробуйте снять лицевую сторону ближе, при хорошем свете, или введите название вручную.', error: 'Не получилось обработать фото. Введите название вручную или попробуйте ещё раз.' }[m.stage];
+    body = `<div class="card">${msg ? `<p role="status">${msg}</p>` : '<p>Снимите лицевую сторону упаковки, чтобы название было крупно и в фокусе. За раз одна упаковка.</p>'}
+      ${pick(m.items.length ? 'Сфотографировать ещё одну' : 'Сфотографировать или выбрать фото', m.items.length ? '' : 'primary')}
+      <p class="small muted">Фото остаётся на вашем устройстве. Врач получит только название и дозу.</p></div><div class="card">${manual('Или введите вручную')}</div>`;
+  }
+  const list = m.items.length ? `<div class="card"><b>Добавлено</b><ul class="photo-list">${m.items.map((x, i) => `<li><span><b>${esc(x.name)}</b>${x.dose ? ` · ${esc(x.dose)}` : ''}</span><button class="linkbtn" data-del="${i}" aria-label="Убрать ${esc(x.name)}">Убрать</button></li>`).join('')}</ul>
+      ${m.stage === 'busy' || m.stage === 'found' ? '' : `<fieldset class="cq"><legend>${m.from === 'home' ? 'Теперь врач знает обо всех ваших лекарствах' : 'Это все лекарства, которые вы принимаете'}, включая витамины, БАДы и травы?</legend><div class="opts">${[['yes', 'Да, это все'], ['no', 'Нет, есть ещё'], ['unsure', 'Не уверен(а)']].map(([v, t]) => `<button type="button" class="opt ${m.all === v ? 'on' : ''}" data-all="${v}" aria-pressed="${m.all === v}">${t}</button>`).join('')}</div></fieldset>
+      <button class="btn primary" style="width:100%" id="mdone" ${m.all && !m.sending ? '' : 'disabled'}>${m.from === 'home' ? 'Передать врачу' : 'Готово'}</button>`}</div>` : '';
+  app.innerHTML = `<div class="pat">${readingButton}${themeSwitch()}<button class="back" id="back" aria-label="Назад">←</button><h2 style="margin-top:14px">Лекарства с упаковки</h2>${body}${list}
+    <p class="small muted">Не меняйте и не отменяйте лекарства самостоятельно: список сначала проверит врач.</p></div>`;
+  $('#back').onclick = () => closeMeds(m.from);
+  const add = (x) => {
+    m.items = [...m.items.filter((y) => y.name.toLowerCase() !== x.name.toLowerCase()), x];
+    m.stage = 'pick'; m.draft = null; m.all = null; drawMeds();
+  };
+  const file = $('#mfile');
+  if (file) file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    const run = ++m.run, current = () => P.view === 'meds' && P.mp === m && m.run === run;
+    m.stage = 'busy'; drawMeds();
+    try {
+      const found = await readPackage(f, async (text) => {
+        const r = await api('POST', '/api/patient/meds/recognize', { text: text.slice(0, 5000) });
+        if (!r.ok) throw new Error('network');
+        return r.data.candidates;
+      }, current);
+      if (!current()) return;
+      m.found = found; m.stage = found.length ? 'found' : 'none';
+    } catch (e) { console.error(e); if (!current()) return; m.stage = 'error'; }
+    drawMeds();
+  };
+  app.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => {
+    const f = m.found[Number(b.dataset.pick)];
+    if (!f) { m.stage = 'none'; return drawMeds(); }
+    add({ name: f.name, dose: f.dose, via: 'photo' });
+  }));
+  const form = $('#mform');
+  if (form) {
+    const keep = () => { m.draft = { name: $('#mname').value, dose: $('#mdose').value }; };
+    form.oninput = keep;
+    form.onsubmit = (e) => { e.preventDefault(); keep(); const name = m.draft.name.trim(); if (name) add({ name, dose: m.draft.dose.trim() }); };
+  }
+  app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { m.items.splice(Number(b.dataset.del), 1); m.all = null; drawMeds(); }));
+  app.querySelectorAll('[data-all]').forEach((b) => (b.onclick = () => { m.all = b.dataset.all; drawMeds(); }));
+  const done = $('#mdone');
+  if (done) done.onclick = async () => {
+    if (m.from === 'clin') {
+      const old = (P.clin.meds || []).filter((x) => x.name && !m.items.some((y) => y.name.toLowerCase() === x.name.toLowerCase()));
+      const nameless = (P.clin.meds || []).filter((x) => !x.name && (x.purpose || x.dose));
+      // Не всё названо: запись без названия сохраняет серый статус
+      P.clin.meds = [...old, ...m.items, ...(m.all === 'yes' ? [] : nameless.length ? nameless : [{ name: '', purpose: 'есть другие лекарства или не уверен(а)' }])];
+      P.clin.meds_status = 'taking';
+      return closeMeds('clin');
+    }
+    m.sending = true; done.disabled = true;
+    const r = await api('POST', '/api/patient/meds', { meds: m.items, complete: m.all === 'yes' });
+    m.sending = false;
+    if (!r.ok) { drawMeds(); return toast('Не удалось передать список. Проверьте связь и попробуйте ещё раз.', 'info'); }
+    toast('Спасибо, список передан врачу', 'info');
+    await loadHome(); closeMeds('home');
+  };
 }
 // Протокол безопасности: весь экран, телефоны экстренных служб
 function drawSafety() {

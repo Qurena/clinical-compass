@@ -11,7 +11,7 @@ import { gameOf } from './game.js';
 const DAY = 86400000;
 const j = (s) => JSON.parse(s);
 const RANK = { red: 3, orange: 2, yellow: 1 };
-const CONFIG_FILES = ['sppvr.json', 'plans.json', 'ddi.json', 'drug_aviandr.json', 'rules.json', 'scales.json'];
+const CONFIG_FILES = ['sppvr.json', 'plans.json', 'ddi.json', 'drug_names.json', 'drug_aviandr.json', 'rules.json', 'scales.json'];
 const confDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'config');
 
 // Версия конфигурации: хэш справочников (КР, инструкция, взаимодействия, правила). Пишется в журнал решений.
@@ -504,6 +504,49 @@ export function makeService(db) {
     return response;
   }
 
+  const cleanMed = (m) => ({
+    name: String(m.name || '').trim().slice(0, 80), purpose: String(m.purpose || '').slice(0, 120), dose: String(m.dose || '').slice(0, 60),
+    freq: String(m.freq || '').slice(0, 60), started: String(m.started || '').slice(0, 40), last_dose: String(m.last_dose || '').slice(0, 40),
+    missed7: String(m.missed7 || '').slice(0, 40), prescribed: ['yes', 'no', 'unknown'].includes(m.prescribed) ? m.prescribed : 'unknown', prn: !!m.prn,
+    ...(m.via === 'photo' ? { via: 'photo' } : {})
+  });
+  // Список для проверки взаимодействий: внесённое врачом сохраняется, сообщённое пациентом собирается заново
+  function reportedMeds(p, c) {
+    const meds = j(p.meds).filter((m) => m.source !== 'patient');
+    for (const m of c.meds || []) {
+      if (!m.name) { meds.push({ name: 'Название неизвестно' + (m.purpose ? ` (${m.purpose})` : ''), classes: [], known: false, source: 'patient' }); continue; }
+      const cl = medClasses(m.name);
+      meds.push({ name: m.name + (m.dose ? ' ' + m.dose : ''), classes: cl.classes, known: cl.known, source: 'patient', ...(m.via ? { via: m.via } : {}) });
+    }
+    if (['dont_know_name', 'dont_remember', 'discuss'].includes(c.meds_status) && !(c.meds || []).length) meds.push({ name: 'Приём лекарств сообщён, названия неизвестны', classes: [], known: false, source: 'patient' });
+    return meds;
+  }
+
+  /**
+   * Пациент дополняет список лекарств после опросника (фото упаковки или ввод вручную).
+   * complete === true: пациент подтвердил, что назвал всё. Иначе остаётся запись «название неизвестно» и серый статус.
+   */
+  function addPatientMeds(pid, { meds: input, complete } = {}) {
+    const row = db.prepare('SELECT * FROM sppvr_results WHERE patient_id=? ORDER BY ts DESC, id DESC LIMIT 1').get(pid);
+    const cur = row && hydrate(row);
+    if (!cur || !cur.clinical) return { error: 'no_clinical' };
+    const fresh = (Array.isArray(input) ? input : []).slice(0, 20).map((m) => cleanMed(m || {})).filter((m) => m.name);
+    if (!fresh.length) return { error: 'empty' };
+    const c = { ...cur.clinical, meds_status: 'taking', ts: Date.now() };
+    const old = c.meds || [];
+    const same = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
+    const named = [...old.filter((m) => m.name && !fresh.some((f) => same(f, m))), ...fresh];
+    const nameless = old.filter((m) => !m.name);
+    c.meds = [...named, ...(complete === true ? [] : nameless.length ? nameless : [cleanMed({ purpose: 'пациент сообщил, что есть другие лекарства, или не уверен' })])];
+    const d = deriveClinical(c);
+    const extra = { ...j(row.extra), clinical: c };
+    db.prepare('UPDATE sppvr_results SET extra=?, flags=? WHERE id=?').run(JSON.stringify(extra), JSON.stringify({ ...j(row.flags), unknown_data: d.unknown_data }), row.id);
+    db.prepare('UPDATE patients SET meds=? WHERE user_id=?').run(JSON.stringify(reportedMeds(patientRow(pid), c)), pid);
+    audit(db, pid, 'patient_meds_added', `patient:${pid}`, `${fresh.map((m) => m.name + (m.via ? ' [фото]' : '')).join('; ')}; список полный: ${complete === true ? 'да' : 'не подтверждено'}`);
+    notifyResult(pid, 'Список лекарств');
+    return { ok: true, meds_unknown: d.meds_unknown };
+  }
+
   const CLIN_KEYS = ['duration', 'functioning', 'meds_status', 'adverse', 'mania', 'somatic_hx', 'safety', 'pregnancy', 'alcohol', 'substances', 'nicotine', 'organ'];
   /**
    * Клинический контекст (C1–C12): сохраняется вместе с последним результатом СППВР, в суммы не входит.
@@ -526,11 +569,7 @@ export function makeService(db) {
       } else if (allowed.includes(v)) c[k] = v;
     }
     if ('meds' in input && Array.isArray(input.meds)) {
-      c.meds = input.meds.slice(0, 20).map((m) => ({
-        name: String(m.name || '').trim().slice(0, 80), purpose: String(m.purpose || '').slice(0, 120), dose: String(m.dose || '').slice(0, 60),
-        freq: String(m.freq || '').slice(0, 60), started: String(m.started || '').slice(0, 40), last_dose: String(m.last_dose || '').slice(0, 40),
-        missed7: String(m.missed7 || '').slice(0, 40), prescribed: ['yes', 'no', 'unknown'].includes(m.prescribed) ? m.prescribed : 'unknown', prn: !!m.prn
-      }));
+      c.meds = input.meds.slice(0, 20).map(cleanMed);
     }
     for (const k of ['adverse_text', 'mania_text', 'other_text']) if (typeof input[k] === 'string') c[k] = input[k].slice(0, 500);
     c.ts = Date.now();
@@ -548,13 +587,7 @@ export function makeService(db) {
     if (d.alcohol_regular) profile.alcohol = true;
     profile.conditions = [...new Set([...(profile.conditions || []), ...d.conditions])];
     profile.reported = { by: 'patient', ts: c.ts };
-    const meds = j(p.meds).filter((m) => m.source !== 'patient');
-    for (const m of c.meds || []) {
-      if (!m.name) { meds.push({ name: 'Название неизвестно' + (m.purpose ? ` (${m.purpose})` : ''), classes: [], known: false, source: 'patient' }); continue; }
-      const cl = medClasses(m.name);
-      meds.push({ name: m.name + (m.dose ? ' ' + m.dose : ''), classes: cl.classes, known: cl.known, source: 'patient' });
-    }
-    if (['dont_know_name', 'dont_remember', 'discuss'].includes(c.meds_status) && !(c.meds || []).length) meds.push({ name: 'Приём лекарств сообщён, названия неизвестны', classes: [], known: false, source: 'patient' });
+    const meds = reportedMeds(p, c);
     db.prepare('UPDATE patients SET profile=?, meds=? WHERE user_id=?').run(JSON.stringify(profile), JSON.stringify(meds), pid);
     audit(db, pid, 'clinical_submitted', `patient:${pid}`, `поля: ${Object.keys(input).filter((k) => CLIN_KEYS.includes(k) || k === 'meds').join(',')}; неизвестные сведения: ${d.unknown_data ? 'да' : 'нет'}`);
     const cur = sppvrOf(pid, 1)[0];
@@ -659,6 +692,6 @@ export function makeService(db) {
   }
 
   return { recordAdvice, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit,
-    submitScale, sppvrStart, submitEarlySafety, submitSppvr, submitClinical, submitDiary, sos, postMessage, patientHome, ackAlert, markRead, checkEscalation, metrics, raiseAlerts, openAlerts, activeRx, scalesOf, sppvrOf, diaryOf, analysisOf, configVersion };
+    submitScale, sppvrStart, submitEarlySafety, submitSppvr, submitClinical, addPatientMeds, submitDiary, sos, postMessage, patientHome, ackAlert, markRead, checkEscalation, metrics, raiseAlerts, openAlerts, activeRx, scalesOf, sppvrOf, diaryOf, analysisOf, configVersion };
 }
 
