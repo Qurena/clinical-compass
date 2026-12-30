@@ -1,6 +1,9 @@
+import {day,parseDate,DAY,offset,summary} from './public/card-template.js';
+import {RULES,DRUGS} from './src/engine.js';
+import {pilot} from './src/pilot.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { join, normalize, extname, dirname, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +18,9 @@ const PORT = Number(process.env.PORT) || 3000;
 export function createApp(dbPath) {
   const db = openDb(dbPath);
   seed(db);
+  const journey=pilot(db);
+  db.exec('CREATE TABLE IF NOT EXISTS companion_votes (browser TEXT PRIMARY KEY, choice TEXT NOT NULL)');
+  const votes = new Set(['sheep','doctor','doctor-f','dragon','giraffe','capy','penguin','none']);
   const svc = makeService(db);
   svc.bootstrapAlerts();
 
@@ -78,9 +84,17 @@ export function createApp(dbPath) {
       return send(res, 200, { ...SCALES, sppvr: { id: SPPVR.id, name: SPPVR.name, version: SPPVR.version, title: SPPVR.title, period: SPPVR.period, intro: SPPVR.intro, options: SPPVR.options, blocks: SPPVR.blocks, questions: SPPVR.questions.map(({ pair, ...q }) => q), clinical: SPPVR.clinical, hads_form_status: SPPVR.hads_a.form_status } });
     }
 
+    if(m==='POST'&&path==='/api/participation'){
+      const ok=journey.track(user,await readBody(req));
+      return send(res,ok?200:400,{ok});
+    }
     // ----- врач -----
     if (path.startsWith('/api/doctor/')) {
       if (user.role !== 'doctor') return send(res, 403, { error: 'forbidden' });
+
+      if(m==='GET'&&path==='/api/doctor/pilot')return send(res,200,journey.report());
+      if(m==='GET' && path==='/api/doctor/companions')
+        return send(res,200,db.prepare('SELECT choice, COUNT(*) AS n FROM companion_votes GROUP BY choice').all());
 
       if (m === 'GET' && path === '/api/doctor/stream') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -101,12 +115,26 @@ export function createApp(dbPath) {
       if (m === 'GET' && path === '/api/doctor/metrics') return send(res, 200, svc.metrics());
       if (m === 'GET' && path === '/api/doctor/audit/verify') return send(res, 200, verifyAudit(db));
 
+      const exportMatch=path.match(/^\/api\/doctor\/patients\/(\d+)\/summary$/);
+      if(m==='POST'&&exportMatch){
+        const pid=Number(exportMatch[1]);
+        if(!ownPatient(user,pid))return send(res,404,{error:'not_found'});
+        const body=await readBody(req), start=parseDate(body?.start),end=parseDate(body?.end),now=Date.now();
+        if(!(start>=0&&start<=end&&end<=day(now)&&end-start<366))return send(res,400,{error:'period'});
+        const effects=DRUGS.aviandr.adverse_events;
+        const allowed=new Set([...effects.common,...effects.uncommon,...RULES.alert_rules.find(r=>r.id==='severe_adverse_event').params.events]);
+        const rows=db.prepare('SELECT ts,mood,anxiety,sleep_hours,doses_taken,doses_planned,side_effects FROM diary WHERE patient_id=? AND ts>=? AND ts<? ORDER BY ts,id').all(pid,start*DAY-offset,(end+1)*DAY-offset);
+        for(const row of rows)row.side_effects=[...new Set(JSON.parse(row.side_effects).filter(x=>allowed.has(x)))];
+        const result=summary(pid,rows,start,end,now);
+        audit(db,user.id,'summary_preview','patient:'+pid,null);
+        return send(res,200,result);
+      }
       let mt = path.match(/^\/api\/doctor\/patients\/(\d+)$/);
       if (m === 'GET' && mt) {
         if (!ownPatient(user, Number(mt[1]))) return send(res, 404, { error: 'not_found' });
         audit(db, user.id, 'card_view', `patient:${mt[1]}`, null);
         svc.markRead(Number(mt[1]), user.id);
-        return send(res, 200, svc.buildCard(Number(mt[1])));
+        return send(res, 200, {...svc.buildCard(Number(mt[1])),pilot:journey.state(Number(mt[1]))});
       }
       mt = path.match(/^\/api\/doctor\/patients\/(\d+)\/(prescribe|referral|messages|protocol|exam|meds|visit|advice)$/);
       if (m === 'POST' && mt) {
@@ -150,9 +178,26 @@ export function createApp(dbPath) {
     }
 
     // ----- пациент -----
+    if (m==='POST' && path==='/api/patient/companion') {
+      if(user.role!=='patient')return send(res,403,{error:'forbidden'});
+      const {token,choice}=(await readBody(req))||{};
+      if(typeof token!=='string'||!/^[0-9a-f]{32}$/.test(token)||(choice!==null&&!votes.has(choice)))
+        return send(res,400,{error:'invalid_choice'});
+      const key=createHash('sha256').update(token).digest('hex');
+      const session=authOf(req);
+      if(!session || (session.voteKey && session.voteKey!==key))return send(res,403,{error:'browser_changed'});
+      session.voteKey=key;
+      if(choice===null)db.prepare('DELETE FROM companion_votes WHERE browser=?').run(key);
+      else db.prepare('INSERT INTO companion_votes VALUES (?,?) ON CONFLICT(browser) DO UPDATE SET choice=excluded.choice').run(key,choice);
+      return send(res,200,{ok:true});
+    }
     if (path.startsWith('/api/patient/')) {
       if (user.role !== 'patient') return send(res, 403, { error: 'forbidden' });
-      if (m === 'GET' && path === '/api/patient/home') return send(res, 200, svc.patientHome(user.id));
+      if (m === 'GET' && path === '/api/patient/home') return send(res,200,{...svc.patientHome(user.id),pilot:journey.state(user.id)});
+      if(m==='POST'&&path==='/api/patient/pilot'){
+        const data=journey.save(user.id,await readBody(req));
+        return send(res,data?200:400,data||{error:'invalid'});
+      }
       let mt = path.match(/^\/api\/patient\/scales\/(phq9|gad7)$/);
       if (m === 'POST' && mt) {
         const b = await readBody(req);
@@ -193,7 +238,7 @@ export function createApp(dbPath) {
     return send(res, 404, { error: 'not_found' });
   }
 
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8' };
+  const types = { '.ttf':'font/ttf', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8' };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     try {
@@ -224,3 +269,4 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const list of Object.values(networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal) console.log(`С другого устройства в той же сети: http://${n.address}:${PORT}`);
   });
 }
+

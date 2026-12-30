@@ -1,0 +1,156 @@
+/* Layout only. The presentation theme and motion remain in the original files. */
+#app .pat.calm{padding-bottom:30px}
+#app .pat.calm .mascot-card{grid-template-columns:minmax(72px,26%) minmax(0,1fr);padding:12px 18px;gap:16px;margin-bottom:12px}
+#app .pat.calm .mascot-card .sheep{max-width:100px}
+#app .pat .bubble{white-space:normal}
+.rewards summary,.other-symptoms summary,.signal-history summary,.doc details.card>summary,.doc details.more>summary{cursor:pointer;padding-block:8px}
+.rewards .lvl{margin-top:6px}
+.diary-link{width:100%;margin-bottom:14px}
+.pat.calm .fold{margin-bottom:6px}
+.pat.calm .sos-line{margin:10px 0}
+.pat.calm .foot{margin:6px 0;display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+#app .pat .chat,#app .case-chat .chat{max-height:min(50dvh,480px);overflow-wrap:anywhere}
+#cf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#cf input{width:100%}
+#app .pat .opts .opt{padding-block:13px}
+#app .pat .opts{gap:9px}
+#app .pat .cq{min-width:0}
+.pat .other-symptoms{margin-top:10px}
+.pat .chips{gap:7px}
+.pat .chips:has([data-dose]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.pat .card:has(#nt){padding-block:14px}
+.pat #nt{margin-top:8px}
+.pat .card:has(#mood) input{display:block;margin:8px 0 14px}
+.pat .card:has(#mood) input:last-child{margin-bottom:0}
+.pat :is(.progress,.opts,.card,fieldset){scroll-margin-top:12px}
+#app .pat .submit-status{max-width:100%}
+#app .pat .card:has(.submission-status) .sheep.lg,#app .pat .card:has(#ok) .sheep.lg{max-width:112px}
+#app .pat .card:has(.gain) .sheep.lg{max-width:112px}
+#app .pat .banner,.safety,.calm-c7,.doc,.modal-box,.ov-box{overflow-wrap:anywhere}
+#app .doc>*,.doc .card,.doc .row>*,.doc .banner>*,.doc .sect-title>*,.doc .summary-grid>*,.doc .charts>*{min-width:0}
+#app .doc{gap:20px}
+#app .plist .item{padding:13px 14px 13px 19px;margin-bottom:9px}
+.case-signals{margin-top:7px}
+#main .tabs{margin-bottom:14px}
+#main .tab{min-height:44px}
+#main .card{margin-bottom:12px}
+#main details.card{padding-block:10px}
+#main details.card>.card{margin:6px 0 0;padding:0;box-shadow:none;border:0}
+#main .summary-grid{gap:10px}
+#main .signal-history summary{padding-block:4px}
+.doc .finish-visit .row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.doc .finish-visit input{width:100%}
+.doc .table-scroll{max-width:100%;overflow-x:auto}
+.doc .table-scroll table{width:100%}
+.doc .table-scroll td{vertical-align:top}
+.doc .decision-context{grid-template-columns:repeat(2,minmax(0,1fr))}
+.doc .case-chat .chat{min-height:160px}
+.doc .case-chat .msg{max-width:84%}
+.doc .charts:has(>.card:only-child){grid-template-columns:minmax(0,1fr)}
+.doc .charts .card:only-child .chart{max-height:310px}
+.doc .menu-pop{max-width:90vw}
+#app .doc .banner .row input{flex-basis:180px}
+@media(min-width:901px){
+ #app .doc{grid-template-columns:minmax(252px,25%) minmax(0,1fr)}
+ #app .doc .plist{position:sticky;top:96px;max-height:calc(100dvh - 108px);overflow:auto;padding:4px;align-self:start}
+ #app .doc .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:900px){
+ #app .doc:not(.focused-case)>main,#app .doc.focused-case>.plist{display:none}
+ #app .doc{padding-top:8px}
+ #app .doc .return-list{display:inline-block}
+ #app .doc .decision-context,.doc .finish-visit .row{grid-template-columns:minmax(0,1fr)}
+ #main .sect-title{flex-wrap:wrap}
+ .doc .kv{grid-template-columns:minmax(0,1fr)}
+ .doc .table-scroll table.raw{min-width:520px}
+ .doc .table-scroll td{white-space:normal}
+ .topbar:has(.doctor-account) .brand{min-width:0}
+ .topbar:has(.doctor-account) .grow{display:none}
+}
+@media(max-width:430px){
+ #app .pat.calm .mascot-card{gap:10px;padding:12px}
+ #app .pat.calm .mascot-card .sheep{max-width:84px}
+ #main .summary-heading{gap:8px}
+ #main .mis-open{width:100%}
+ #app .doc .banner .row>*{width:100%}
+ #app .doc .banner .row input{flex-basis:auto}
+}
+.enlarged #cf,.extra-large .pat .chips:has([data-dose]),.extra-large #app .pat.calm .mascot-card{grid-template-columns:minmax(0,1fr)}
+.extra-large #app .pat.calm .mascot-card .sheep{max-width:72px}
+.extra-large .pat.calm .foot{gap:2px}
+
+#app #toasts{position:static;display:grid;max-width:1400px;margin:0 auto;gap:4px}
+#app #toasts:not(:empty){padding:8px 18px 0}
+#app #toasts .toast{overflow-wrap:anywhere}
+#app .doc .row input[type=text]{min-width:min(100%,190px)}
+#app .doc .row>button{max-width:100%;white-space:normal}
+#app .topbar .menu-pop{min-width:min(220px,80vw);top:100%}
+#app .topbar .menu-pop .guide{text-align:left}
+#app .topbar .menu-pop span{padding:8px 4px}
+#app .topbar #alert-sound[hidden]{display:none}
+#app .topbar .doctor-account{margin-left:0}
+#app .doc .summary-list li{overflow-wrap:anywhere}
+#app .doc .summary-panel>details>summary{display:list-item;padding-top:8px}
+.doc .case-chat #cf input{min-width:0!important}
+.doc .doctor-summary{scroll-margin-top:96px}
+#protocol{scroll-margin-block-start:100px}
+#overlay{align-content:safe center}
+#rxmodal{align-items:safe center}
+@media(max-width:900px){
+ #app .doc .row>input[type=text]{flex:1 0 100%;width:100%}
+ #app .doc .row:has(>input[type=text])>button{flex:1 1 auto}
+ #app .doc .row#cf input[type=text]{width:100%}
+ #app .topbar:has(.doctor-account){row-gap:6px}
+ #app .topbar:has(.doctor-account) .brand{flex:1 1 auto}
+ #app .topbar:has(.doctor-account) .doctor-account{width:100%}
+ #app .doctor-account .menu-pop{right:auto;left:0}
+}
+.walk[open]{display:flex;flex-direction:column;overflow:hidden}
+.walk .row{flex:none}
+.walk-copy{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.walking #app .topbar{position:static}
+@media(max-height:480px),(max-width:380px){
+ .walk{padding:6px 12px}
+ .walk p{margin-bottom:6px}
+ .walk .row{gap:4px}
+}
+@media(max-height:480px){
+ .walking #app{padding-bottom:100dvh}
+ .walk{width:min(440px,calc(100vw - 16px))}
+}
+.walking.extra-large #app:has(.pat){padding-bottom:100dvh}
+.pilot .fold-b,.pilot-stat,.pilot .row>span{min-width:0;overflow-wrap:anywhere}
+.pilot textarea{box-sizing:border-box;display:block;width:100%;margin:10px 0;padding:10px;border-radius:var(--radius)}
+.pilot .options-brief{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.pilot label{cursor:pointer;display:inline-block;padding-block:8px}
+.pilot [role=status]{display:block;margin-block:6px}
+.pilot-stat{padding-block:6px}
+.pilot-stat b{margin-left:auto}
+.vote-report summary{cursor:pointer;padding-block:10px}
+@media(max-height:480px){.doctor-account .menu-pop{max-height:55dvh;overflow:auto}}
+
+.pilot-dialog>form{position:sticky;top:0;background:inherit;z-index:1}
+.pilot-dialog [role=status]{display:block;margin-bottom:14px}
+.pilot .chip:not(button){cursor:default}
+.period-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:14px;border-bottom:1px solid var(--line)}
+.period-tools label{display:flex;align-items:center;gap:6px;max-width:100%}
+.period-tools input{width:144px;min-height:40px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:5px}
+.period-tools .mis-open{max-width:100%;white-space:normal;text-align:left}
+.period-tools [role=alert]:empty{display:none}
+.transfer{scroll-margin-top:100px}.transfer button{white-space:normal;max-width:100%}
+.transfer button:disabled{color:var(--muted);cursor:not-allowed;box-shadow:none}
+.transfer textarea{box-sizing:border-box;padding:16px}
+#app .doctor-summary .summary-panel{border:0;border-radius:0;padding:8px 10px 8px 0;background:transparent}
+#app .doctor-summary .summary-panel h3{color:var(--ink)}
+#app .doctor-summary .summary-panel :is(p,li,summary){color:var(--muted)}
+#app .doctor-summary .summary-panel+.summary-panel{border-left:1px solid var(--line);padding-left:16px}
+#app .pat.calm>.fold{border-radius:0;border:0;border-bottom:1px solid var(--line);margin:0;box-shadow:none}
+#app .pat.calm>:not(.fold)+.fold{border-radius:var(--radius) var(--radius) 0 0}
+#app .pat.calm>.fold:not(:has(+.fold)){border-radius:0 0 var(--radius) var(--radius);border-bottom:0}
+@media(max-width:900px){
+ #app .doctor-summary .summary-panel+.summary-panel{border:0;border-top:1px solid var(--line);padding:14px 0 0}
+ .period-tools b{width:100%}
+ .transfer .row button{width:100%}
+}
+
+#mis-draft{border-top:0;margin-top:0}.period-tools [role=alert]{color:var(--primary)}
