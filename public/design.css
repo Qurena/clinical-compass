@@ -417,3 +417,11 @@ html.night{background-color:#10141d}
 .enlarged #app .btn.tool{flex-wrap:wrap}
 .qrow i{flex:none;min-width:auto!important;margin-left:8px}
 .enlarged .route-nav button{position:relative}.enlarged .route-nav em{position:absolute;top:2px;right:18%;line-height:1}
+/* тёмная тема: контакты в карточке сигнала, «Отмена» и лекарства у врача читаются */
+html.night #app .pat .phones .phone{background:var(--surface);border-color:var(--line);color:var(--ink)}
+html.night body #app .pat .phones .phone :is(span,small,b){color:var(--ink)}
+html.night body #app .pat .banner.signal .phones .phone small{color:var(--muted)}
+html.night #app .pat .banner.sos-ask .btn:not(.danger){background:transparent;border-color:#271f23;color:#271f23}
+html.night .chip-med{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.chip-med button{color:var(--ink)}
+.banner.orange .ico{color:#8a4b00}
