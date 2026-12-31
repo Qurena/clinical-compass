@@ -2,7 +2,7 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function open(title,cls){
  const d=document.createElement('dialog');d.className='plush-picker vote-report '+cls;d.setAttribute('aria-label',title);
- d.innerHTML=`<form method="dialog" class="row spread"><h2>${title}</h2><button class="linkbtn">Закрыть</button></form><section>Загрузка…</section>`;
+ d.innerHTML=`<form method="dialog" class="row spread"><h2>${title}</h2><button class="x-btn" aria-label="Закрыть">×</button></form><section>Загрузка…</section>`;
  document.body.append(d);d.onclose=()=>d.remove();d.showModal();return d;
 }
 const norm=s=>s.toLowerCase().replaceAll('ё','е');

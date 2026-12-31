@@ -9,20 +9,22 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { openDb, seed, verifyPassword, verifyAudit, audit } from './src/db.js';
 import { makeService } from './src/service.js';
+import { seedHistory, SAMPLE_BROWSERS } from './src/history.js';
 import { SCALES, SPPVR, LIBRARY } from './src/engine.js';
 import { recognizeMeds } from './src/medrecognize.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 
-export function createApp(dbPath) {
+// history: год демо-истории у вымышленных пациентов. Тесты сценариев работают без неё.
+export function createApp(dbPath, { history = true } = {}) {
   const db = openDb(dbPath);
   seed(db);
   const journey=pilot(db);
   db.exec('CREATE TABLE IF NOT EXISTS companion_votes (browser TEXT PRIMARY KEY, choice TEXT NOT NULL)');
   const votes = new Set(['sheep','doctor','doctor-f','dragon','giraffe','capy','penguin','none']);
   const svc = makeService(db);
-  svc.bootstrapAlerts();
+  svc.bootstrapAlerts(history ? () => seedHistory(db) : null);
 
   const sessions = new Map(); // sid -> { id, role }
   const attempts = new Map(); // ip -> [ts]
@@ -92,7 +94,7 @@ export function createApp(dbPath) {
     if (path.startsWith('/api/doctor/')) {
       if (user.role !== 'doctor') return send(res, 403, { error: 'forbidden' });
 
-      if(m==='GET'&&path==='/api/doctor/pilot')return send(res,200,journey.report());
+      if(m==='GET'&&path==='/api/doctor/pilot')return send(res,200,{...journey.report(),sample:db.prepare("SELECT COUNT(*) n FROM audit WHERE action='seed_history'").get().n?SAMPLE_BROWSERS:0});
       if(m==='GET' && path==='/api/doctor/companions')
         return send(res,200,db.prepare('SELECT choice, COUNT(*) AS n FROM companion_votes GROUP BY choice').all());
 
@@ -143,7 +145,7 @@ export function createApp(dbPath) {
         svc.markRead(Number(mt[1]), user.id);
         return send(res, 200, {...svc.buildCard(Number(mt[1])),pilot:journey.state(Number(mt[1]))});
       }
-      mt = path.match(/^\/api\/doctor\/patients\/(\d+)\/(prescribe|referral|messages|protocol|exam|meds|visit|advice)$/);
+      mt = path.match(/^\/api\/doctor\/patients\/(\d+)\/(prescribe|referral|messages|protocol|exam|meds|visit|call|advice)$/);
       if (m === 'POST' && mt) {
         const pid = Number(mt[1]);
         if (!ownPatient(user, pid)) return send(res, 404, { error: 'not_found' });
@@ -160,6 +162,7 @@ export function createApp(dbPath) {
         if (mt[2] === 'protocol') { const r = svc.recordProtocol(pid, user.id, b); return send(res, r.error ? 409 : 200, r); }
         if (mt[2] === 'advice') { const r = svc.recordAdvice(pid, user.id, b); return send(res, r.error ? 400 : 200, r); }
         if (mt[2] === 'exam') return send(res, 200, svc.saveExam(pid, user.id, b));
+        if (mt[2] === 'call') { const r = svc.recordCall(pid, user.id, b); return send(res, r.error ? 400 : 200, r); }
         if (mt[2] === 'visit') return send(res, 200, svc.closeVisit(pid, user.id, b.note));
         if (mt[2] === 'meds') {
           if (b.remove !== undefined) return send(res, 200, { ok: svc.removeMed(pid, user.id, Number(b.remove)) });

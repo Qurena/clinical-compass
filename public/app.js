@@ -15,6 +15,7 @@ import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
 import {medsFold, noticesHTML, bindTake, takeChips, regimenPage, doctorMeds} from './regimen.js';
 import {period} from './period.js';
 import {library, alertSettings} from './library.js';
+import {wireHead, wireMid, wireBloom} from './wire.js';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -61,27 +62,34 @@ function toast(html, kind = '') {
 const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="kkl-bg" x1="8" y1="2" x2="56" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C5D6F0"/><stop offset="1" stop-color="#6F8FC8"/></linearGradient></defs><rect width="64" height="64" rx="20" fill="url(#kkl-bg)"/><circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-dasharray="1.2 4.4" stroke-linecap="round"/><g transform="translate(32 32) scale(.8) translate(-32 -32)"><path d="M32 6 37 27 58 32 37 37 32 58 27 37 6 32 27 27z" fill="#FBF0DC"/><path d="M32 6 37 27H27z" fill="#F29C8C"/></g><circle cx="32" cy="32" r="3.1" fill="#1B2A4E" stroke="#FBF0DC" stroke-width="1.5"/></svg>';
 
 // ---------- график ----------
-function lineChart({ title, points, max, marks = [], w = 340, h = 160, unit = '' }) {
-  const L = 28, R = 10, T = 14, B = 24;
-  const iw = w - L - R, ih = h - T - B;
+function lineChart({ title, points, max, marks = [], w = 340, h = 150, unit = '' }) {
+  const last = points[points.length - 1], first = points[0];
+  const band = last?.band ? ` <small>${esc(last.band)}</small>` : '';
+  const head = `<figcaption><span>${esc(title)}</span>${last ? `<b>${last.total}${unit}${band}</b>` : ''}</figcaption>`;
+  if (!points.length) return `<figure class="graph">${head}<p class="muted small">Нет данных</p></figure>`;
+  // Один результат показываем на шкале: линии из одной точки не бывает.
+  if (points.length === 1) return `<figure class="graph one">${head}<div class="scale" role="img" aria-label="${esc(title)}: ${last.total} из ${max}"><i style="width:${100 * last.total / max}%"></i>${marks.map((m) => `<span style="left:${100 * m / max}%">${m}</span>`).join('')}</div><p class="muted small">Один результат, ${dShort(last.ts)}</p></figure>`;
+  const L = 30, R = 14, T = 20, B = 24, iw = w - L - R, ih = h - T - B, inset = 10;
   const y = (v) => T + ih - (v / max) * ih;
-  let xs;
-  if (points.length <= 1) xs = points.map(() => L + iw / 2);
-  else {
-    const t0 = points[0].ts, t1 = points[points.length - 1].ts;
-    xs = points.map((p) => L + ((p.ts - t0) / (t1 - t0 || 1)) * iw);
-  }
-  const grid = marks.map((m) => `<line x1="${L}" x2="${w - R}" y1="${y(m)}" y2="${y(m)}" stroke="#b9c7c2" stroke-dasharray="3 3"/><text x="${L - 4}" y="${y(m) + 3}" text-anchor="end">${m}</text>`).join('');
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${y(p.total).toFixed(1)}`).join(' ');
-  const dots = points.map((p, i) => `<circle cx="${xs[i].toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="4" fill="#0f5c55"/><text x="${xs[i].toFixed(1)}" y="${(y(p.total) - 8).toFixed(1)}" text-anchor="${i === 0 && points.length > 1 ? 'start' : i === points.length - 1 && points.length > 1 ? 'end' : 'middle'}" style="fill:#14231f;font-weight:700">${p.total}${unit}</text>`).join('');
-  const anchor = (i) => (points.length > 1 && i === 0 ? 'start' : points.length > 1 && i === points.length - 1 ? 'end' : 'middle');
-  const dates = points.map((p, i) => (i === 0 || i === points.length - 1 || points.length < 6) ? `<text x="${xs[i].toFixed(1)}" y="${h - 6}" text-anchor="${anchor(i)}">${dShort(p.ts)}</text>` : '').join('');
-  const empty = points.length ? '' : `<text x="${w / 2}" y="${h / 2}" text-anchor="middle">нет данных</text>`;
-  return `<figure style="margin:0"><figcaption class="small muted" style="margin-bottom:2px"><b>${esc(title)}</b></figcaption>
-    <svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}">
-    <line x1="${L}" x2="${L}" y1="${T}" y2="${T + ih}" stroke="#8a9a95"/><line x1="${L}" x2="${w - R}" y1="${T + ih}" y2="${T + ih}" stroke="#8a9a95"/>
-    ${grid}<path d="${path}" fill="none" stroke="#0f5c55" stroke-width="2.5" stroke-linejoin="round"/>${dots}${dates}${empty}</svg></figure>`;
+  const xs = points.map((p) => L + inset + ((p.ts - first.ts) / (last.ts - first.ts || 1)) * (iw - inset));
+  const levels = [...new Set([0, ...marks, max])].filter((m) => m === max || (max - m) / max > .09);
+  const grid = levels.map((m) => `<line x1="${L}" x2="${w - R}" y1="${y(m)}" y2="${y(m)}"${m ? ' stroke-dasharray="2 4"' : ''}/><text x="${L - 8}" y="${y(m) + 3.5}" text-anchor="end">${m}</text>`).join('');
+  const xy = points.map((p, i) => `${xs[i].toFixed(1)},${y(p.total).toFixed(1)}`);
+  // Подписываем только края и смену значения, чтобы цифры не слипались.
+  let shown = -99;
+  const value = (p, i) => {
+    const end = i === points.length - 1;
+    if (!(i === 0 || end || p.total !== points[i - 1].total) || (!end && (xs[i] - shown < 26 || xs[xs.length - 1] - xs[i] < 26))) return '';
+    shown = xs[i];
+    return `<text class="v" x="${xs[i].toFixed(1)}" y="${(y(p.total) - 8).toFixed(1)}" text-anchor="middle">${p.total}</text>`;
+  };
+  const dots = points.map((p, i) => `<circle cx="${xs[i].toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="3.5"><title>${dShort(p.ts)}: ${p.total}</title></circle>${value(p, i)}`).join('');
+  const dates = `<text x="${xs[0].toFixed(1)}" y="${h - 6}" text-anchor="start">${dShort(first.ts)}</text><text x="${w - R}" y="${h - 6}" text-anchor="end">${dShort(last.ts)}</text>`;
+  return `<figure class="graph">${head}<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}: ${points.map((p) => p.total).join(', ')}">
+    <g class="g">${grid}</g><polygon points="${xs[0].toFixed(1)},${y(0)} ${xy.join(' ')} ${xs[xs.length - 1].toFixed(1)},${y(0)}"/><polyline points="${xy.join(' ')}"/>${dots}${dates}</svg></figure>`;
 }
+// Блок кабинета: заголовок отделён линией, ячейки внутри разделены линиями.
+const panel = (title, cells, note = '', cols = cells.length) => cells.length ? `<section class="panel"><header><h2>${title}</h2>${note ? `<small>${note}</small>` : ''}</header><div class="cells c${cols}">${cells.map((c) => `<div>${c}</div>`).join('')}</div></section>` : '';
 const MARKS = { gad7: [5, 10, 15], phq9: [5, 10, 15, 20], anx: [8, 11, 15], dep: [5, 10, 15, 20] };
 const SC = { gad7: { name: 'GAD-7', max: 21 }, phq9: { name: 'PHQ-9', max: 27 } };
 const SEV = {
@@ -91,27 +99,34 @@ const SEV = {
 };
 
 
+const helpIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6C12.4 12.3 12 12.8 12 14m0 3h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>';
+const editIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v9H4zm11 0h5v5h-5zM4 17h7v3H4zm11-4h5v7h-5z"/></svg>';
+const sosIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5m0 3h.01M12 3 2.5 20h19z"/></svg>';
+// Крупное предложение посмотреть инструкцию: на входе и на главной пациента.
+const guideCard = (title, text) => `<span class="guide-hero-art">${wireBloom}</span><span class="guide-hero-copy"><b>${title}</b><small>${text}</small></span>`;
+
 // =============== ВХОД ===============
 function renderLogin(msg) {
   const profile = (id,title,subtitle) => `<button class="role" data-demo="${id}"><span><b>${title}</b><small>${subtitle}</small></span><i aria-hidden="true" style="display:grid;place-items:center;height:40px"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14m-3-3 3 3-3 3"/></svg></i></button>`;
   app.innerHTML = `<main class="gate">
     <header><div class="brand">${LOGO} Клинический компас</div><strong>SmartAIR</strong>${themeSwitch()}</header>
     <section class="welcome"><div><small>ДЕМОВЕРСИЯ</small><h1>Между<br>приёмами</h1></div>${MASCOT('wave','sm')}</section>
-    <p>Используйте вымышленные данные. Записи видны всем участникам демо.</p><p class="small muted">Статистика демо по коду браузера · без текстов и ответов</p>
-    <div class="row spread"><h2>Выберите роль</h2><button class="guide">Как пользоваться</button></div>
+    <button class="guide-hero" id="replay-route">${guideCard('Как пользоваться', 'Три шага: врач открывает карту, пациент отвечает, врач видит результат')}<i aria-hidden="true">→</i></button>
+    <div class="gate-roles"><h2>Выберите роль</h2>
+    <p class="gate-note">Используйте вымышленные данные. Записи видны всем участникам демо.</p>
     ${profile('doctor','Врач-психиатр','И. С. Лебедева · подготовка к приёму')}
-    ${profile('anna','Пациент','Анна Соколова · первое заполнение')}
+    ${profile('anna','Пациент','Анна Соколова · повторный приём')}
     <details><summary>Другие пациенты</summary>
     ${profile('maria','Мария Кузнецова','Повторный приём')}
     ${profile('sergey','Сергей Новиков','Несколько лекарств и БАДы')}
     ${profile('igor','Игорь Волков','Тревога, неизвестные лекарства')}
     ${profile('pavel','Павел Беляев','Депрессия и соматические жалобы')}
     ${profile('daria','Дарья Орлова','Сигнал безопасности')}</details>
-    <button class="linkbtn" id="replay-route">Показать маршрут демо</button>
     ${msg ? `<p role="alert">${esc(msg)}</p>` : ''}
+    <p class="gate-note small">Статистика демо собирается по коду браузера, без текстов и ответов.</p></div>
   </main>`;
   gateIntro(app.querySelector(".gate"));
-  arrive(app.querySelectorAll('.gate > .role,.gate > details'),18);
+  arrive(app.querySelectorAll('.gate .gate-roles > .role,.gate .gate-roles > details'),18);
   app.querySelectorAll('[data-demo]').forEach((b) => (b.onclick = () => { if (b.dataset.demo === 'doctor') doctorAlertSound.enable(); doLogin(b.dataset.demo, 'demo'); }));
 
 }
@@ -157,6 +172,7 @@ async function doctorApp(me) {
   doctorIntro();
   if(!$('#overlay'))arrive(app.querySelectorAll('.plist .item'));
 }
+const SOS_TITLE = 'Пациент нажал «Мне срочно нужна помощь»';
 function connectStream() {
   if (D.es) D.es.close();
   const es = new EventSource('/api/doctor/stream');
@@ -171,7 +187,9 @@ function connectStream() {
     const ev = JSON.parse(e.data);
     const known = D.list.flatMap((p) => p.open_alerts).find((a) => a.id === (ev.type === 'alert' ? ev.alert.id : ev.alert_id));
     // Сигнал прошлой сессии (или повтор уже показанного) только обновляет список, без звука и всплывающих окон.
-    const quiet = ev.type === 'alert' ? !isFresh(ev.alert, D.since) || (ev.alert.repeat_ts && known && isFresh(known, D.since))
+    const again = ev.type === 'alert' && ev.alert.repeat_ts && ev.alert.title === SOS_TITLE; // пациент нажал ещё раз: показываем снова
+    if (again) D.dismissed.delete(ev.alert.id);
+    const quiet = again ? !isFresh(ev.alert, D.since) : ev.type === 'alert' ? !isFresh(ev.alert, D.since) || (ev.alert.repeat_ts && known && isFresh(known, D.since))
       : ev.type === 'escalation' && known && !isFresh(known, D.since);
     if (quiet) { /* ниже обновятся список и карта */ }
     else if (ev.type === 'alert') {
@@ -240,8 +258,8 @@ function drawDoctor() {
       ${counts.length ? `<div class="row case-signals">${counts.map(([s,n])=>sevBadge(s,n>1?SEV[s].label+' × '+n:SEV[s].label)).join('')}</div>` : ''}
     </button>`;
   }).join('');
-  app.innerHTML = `<div class="topbar"><div class="brand">${LOGO}<span>Клинический компас</span></div><span class="grow"></span><span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
-      ${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="guide">Как пользоваться</button><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
+  app.innerHTML = `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div>${wireMid}<span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
+      <button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
     <div class="doc ${D.mobileCard?'focused-case':''}"><aside class="plist" id="patients"><h2>Пациенты на приёме</h2>${items}<button class="btn" id="library">Медицинская база</button></aside><main id="main"></main></div>`;
   $('.topbar').after(notices);
   paintLive();
@@ -280,7 +298,7 @@ function maybeOverlay() {
   const el = document.createElement('div');
   el.id = 'overlay'; el.className = 'overlay'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
   el.innerHTML = `<div class="ov-box"><div class="ov-ico">⚠</div><b>Демонстрационный сигнал · общий кабинет</b>
-    <h1>${['sppvr_severe','phq9_severe'].includes(a.rule_id) ? 'ВНИМАНИЕ: высокая выраженность симптомов' : 'ВНИМАНИЕ: немедленно уточнить безопасность'}</h1>
+    <h1>${a.rule_id==='sos' ? 'Пациент просит о срочной помощи' : ['sppvr_severe','phq9_severe'].includes(a.rule_id) ? 'ВНИМАНИЕ: высокая выраженность симптомов' : 'ВНИМАНИЕ: немедленно уточнить безопасность'}</h1>
     <p class="ov-p"><b>${esc(c.patient.name)}</b>, ${c.patient.profile.age} лет. ${esc(a.title)}<br>${esc(a.details || '')}</p>
     <ul class="ov-list"><li>Уточнить мысли, намерение, план, доступ к средствам и недавние попытки</li><li>Пациенту показан экран безопасности с контактами</li><li>Госпитализация автоматически не назначается: решение принимает специалист</li></ul>
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" id="ov-proto" style="background:#fff;color:#8c1b14">Открыть оценку показаний к госпитализации</button>
@@ -302,8 +320,9 @@ function drawCard() {
     .map(([k, t]) => `<button class="tab ${D.tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${D.tab===k}">${t}${k==='chat' && unread && D.tab!=='chat' ? ' · новое' : ''}</button>`).join('');
   const dx = p.profile.dx;
   main.innerHTML = `<a class="return-list" href="#patients">↑ Все пациенты</a><div class="card"><div class="row spread"><div><h1 style="font-size:21px">${esc(p.name)}</h1>
-      <div class="muted">${p.profile.age} лет · ${esc(p.profile.sex)} · ${dx ? `${esc(dx.code)} ${esc(dx.name)} (установлен)` : 'диагноз не установлен, первичная оценка'}</div>
-      ${p.source?`<div class="small muted">${esc(p.source)}</div>`:''}</div>
+      <div class="muted">${p.profile.age} лет · ${esc(p.profile.sex)} · ${dx ? `${esc(dx.code)} ${esc(dx.name)} (установлен)` : (c.visits.length>1?'диагноз уточняется':'диагноз не установлен, первичная оценка')}</div>
+      ${p.source?`<div class="small muted">${esc(p.source)}</div>`:''}
+      ${p.profile.phone?`<div class="contacts"><span>Телефон <b>${esc(p.profile.phone)}</b></span>${p.profile.contact?`<span>Близкий <b>${esc(p.profile.contact).replace(/\+7.*$/, (n) => `<span class="nowrap">${n}</span>`)}</b></span>`:''}</div>`:''}</div>
       ${c.recommendation.has_active ? '<span class="badge none">на терапии Авиандром</span>' : '<span class="muted small">Авиандр не назначен</span>'}</div>
       <p class="small" style="margin:8px 0 0"><b>Жалобы:</b> ${esc(p.profile.complaint)}</p></div>
     <div class="tabs">${tabs}</div><div id="tabbody"></div>`;
@@ -517,14 +536,14 @@ function drugBlock() {
 function drawOverview() {
   const c = D.card, el = $('#tabbody');
   const visit = `<div class="card finish-visit"><h2>Итог приёма</h2><div class="row"><input type="text" id="vnote" class="grow" placeholder="Что решили на приёме (необязательно)" aria-label="Итог приёма"><button class="btn" id="vclose">Сохранить и завершить</button></div>
-    <p class="small muted" style="margin:6px 0 0">${c.visits.length ? 'Последний приём: ' + dTime(c.visits[0].ts) + ' · ' + esc(c.visits[0].name) + (c.visits[0].note ? ' · ' + esc(c.visits[0].note) : '') : 'Приёмов в истории пока нет'}. Следующая сводка изменений будет считаться от этой отметки.</p></div>`;
+    <p class="small muted" style="margin:6px 0 0">${c.visits.length ? 'Последний приём: ' + dTime(c.visits[0].ts) + ' · ' + esc(c.visits[0].name) + (c.visits[0].note ? ' · ' + esc(c.visits[0].note.replace(/\.$/, '')) : '') : 'Приёмов в истории пока нет'}. Следующая сводка изменений будет считаться от этой отметки.</p></div>`;
   const urgent = ['urgent','mandatory'].includes(c.referral.level);
   const drug=c.recommendation.drug;
   const checkTreatment=c.recommendation.prescribe_blocked || ['red','orange'].includes(drug.ddi_level) || drug.unknown_meds.length || drug.gaps?.length || drug.contraindications.length || drug.cautions.length;
   const treatment=`<details class="card treatment" ${checkTreatment?'open':''}>
     <summary><b>Терапия и взаимодействия</b> · ${esc(DDI_LBL[drug.ddi_level]||drug.ddi_level)}</summary>${drugBlock()}</details>`;
   const route = c.referral.level==='none' ? `<details class="card"><summary>Маршрутизация · ${esc(c.referral.route.action)}</summary>${routeBlock()}</details>` : routeBlock();
-  el.innerHTML = alertsBlock() + (urgent ? route : '') + '<div class="row spread work-tools"><b id="layout-name"></b><button class="btn" id="customize">Настроить виджеты</button></div>' + (checkTreatment?treatment:'') + '<div id="modules"></div>' + pilot.forDoctor(c.pilot) + doctorSummaryHTML(c)
+  el.innerHTML = alertsBlock() + (urgent ? route : '') + '<div class="row spread work-tools"><div><h2 id="layout-name"></h2><small id="layout-note"></small></div><button class="btn tool" id="customize">'+editIcon+'Изменить виджеты</button></div>' + (checkTreatment?treatment:'') + '<div id="modules"></div>' + pilot.forDoctor(c.pilot) + doctorSummaryHTML(c)
     + sppvrBlock() + clinicalBlock() + examBlock() + (urgent ? '' : route) + (checkTreatment?'':treatment) + visit;
   mountTransfer(el,c,()=>D.card===c && D.sel===c.patient.id);
   bindOverview();
@@ -620,7 +639,7 @@ function openRxDialog() {
 
 function drawPeriod() {
   const c = D.card, el = $('#tabbody');
-  period(el, c, { api, lineChart, marks: MARKS, active: () => D.card === c && D.tab === 'period', toCard(from, to) {
+  period(el, c, { api, lineChart, panel, marks: MARKS, active: () => D.card === c && D.tab === 'period', toCard(from, to) {
     D.tab = 'overview'; drawCard();
     const [a, b] = document.querySelectorAll('.period-tools input');
     a.value = from; b.value = to; $('.mis-open').click(); $('.period-tools').scrollIntoView({ block: 'start' });
@@ -629,35 +648,30 @@ function drawPeriod() {
 
 function drawDynamics() {
   const c = D.card, el = $('#tabbody');
-  const series = (k) => [...c.scales[k]].reverse().map((s) => ({ ts: s.ts, total: s.total }));
+  const series = (k) => [...c.scales[k]].reverse().map((s) => ({ ts: s.ts, total: s.total, band: s.band }));
   const sp = [...c.sppvr].reverse();
-  const spS = (k) => sp.map((s) => ({ ts: s.ts, total: k === 'ikso' ? s.quality.score : s[k] })).filter((x) => x.total != null);
+  const spS = (k) => sp.map((s) => ({ ts: s.ts, total: k === 'ikso' ? s.quality.score : s[k], band: k === 'ikso' ? '' : s.bands[k] })).filter((x) => x.total != null);
   const dia = [...c.diary].reverse().filter((r) => r.anxiety != null).slice(-14).map((r) => ({ ts: r.ts, total: r.anxiety }));
-  const a = c.adherence;
+  const a = c.adherence, prof = c.patient.profile;
   const adh = !c.recommendation.has_active ? '<p class="muted">Терапия не назначена, приверженность не оценивается.</p>'
     : a.pct == null ? '<p class="muted">Нет данных дневника.</p>'
-    : `<div class="row"><span class="big">${a.pct}%</span><span class="muted">доз принято за 14 дней</span></div>
+    : `<p><span class="big">${a.pct}%</span> <span class="muted">доз за 14 дней</span></p>
        <div class="progress" aria-hidden="true"><i style="width:${a.pct}%;${a.pct < 70 ? 'background:var(--crit)' : ''}"></i></div>
        ${a.missed_streak >= 2 ? `<span class="badge ${a.missed_streak >= 3 ? 'crit' : 'warn'}">Пропусков подряд: ${a.missed_streak}</span>` : '<span class="muted small">Серий пропусков нет</span>'}`;
-  const ae = c.adverse_events.length ? `<ul class="list">${c.adverse_events.map((x) => `<li>${esc(x.name)} <span class="muted">× ${x.count}</span></li>`).join('')}</ul>` : '<p class="muted">Нежелательных явлений не отмечено.</p>';
-  const hist = c.sppvr.slice(0, 6).map((s) => `<tr><td>СППВР</td><td>${dShort(s.ts)}</td><td>PHQ-9 <b>${s.phq9 ?? '–'}</b> · ИКСО <b>${s.quality.score ?? '–'}</b></td><td>${esc(s.bands.phq9)}</td></tr>`).join('')
-    + ['gad7', 'phq9'].map((k) => c.scales[k].slice(0, 4).map((s) => `<tr><td>${SC[k].name}</td><td>${dShort(s.ts)}</td><td><b>${s.total}</b></td><td>${esc(s.band)}</td></tr>`).join('')).join('');
-  const rx = c.prescriptions.map((x) => `<li>${x.status === 'active' ? 'Принимает' : 'Отменён'} с ${dShort(x.started_ts)}${x.stopped_ts ? ' по ' + dShort(x.stopped_ts) : ''}</li>`).join('');
-  const graphs=[
-    ['Тревога по дневнику (0–10)',dia,10,[3,6]],
-    ['GAD-7 (тревога, 0–21)',series('gad7'),21,MARKS.gad7],
-    ['PHQ-9 (депрессия, 0–27)',series('phq9'),27,MARKS.phq9],
-    ['PHQ-9 из СППВР (0–27)',spS('phq9'),27,MARKS.phq9],
-    ['ИКСО · экспериментальный индикатор (0–100)',spS('ikso'),100,[50,75,90]]
-  ].filter(([,points])=>points.length).map(([title,points,max,marks])=>
-    `<div class="card">${lineChart({title,points,max,marks})}</div>`).join('');
-  el.innerHTML = `${graphs?`<div class="charts">${graphs}</div>`:'<p class="card">Пока нет записей для графиков.</p>'}
-    <div class="charts"><div class="card"><h2>Приверженность лечению</h2>${adh}</div>
-      <div class="card"><h2>Нежелательные явления (дневник)</h2>${ae}</div>
-      <div class="card"><h2>Профиль рисков</h2><div class="kv small"><b>СКФ</b><span>${c.patient.profile.egfr ?? '–'} мл/мин</span><b>Сопутствующее</b><span>${esc((c.patient.profile.conditions || []).join(', ') || 'нет')}</span>
-        <b>Другие препараты</b><span>${esc(c.patient.meds.map((m) => m.name).join(', ') || 'нет')}</span></div>${rx ? `<h3 style="margin-top:8px">Назначения</h3><ul class="list">${rx}</ul>` : ''}</div></div>
-    <div class="card"><h2>История измерений</h2><div class="table-scroll"><table class="small" style="width:100%;border-collapse:collapse"><tr class="muted"><td>Метод</td><td>Дата</td><td>Результат</td><td>Степень</td></tr>${hist||'<tr><td colspan="4">Пока нет измерений</td></tr>'}</table></div>
-      <div class="src">GAD-7: Spitzer R.L. et al., Arch Intern Med 2006. PHQ-9: Kroenke K. et al., J Gen Intern Med 2001. Ответы о тревоге представлены отдельно без расчёта HADS-A.</div></div>`;
+  const ae = c.adverse_events.length ? `<ul class="pairs">${c.adverse_events.map((x) => `<li><span>${esc(x.name)}</span><b>× ${x.count}</b></li>`).join('')}</ul>` : '<p class="muted">Не отмечено.</p>';
+  const rx = c.prescriptions.map((x) => `<li><span>${x.status === 'active' ? 'Принимает' : 'Отменён'}</span><b>с ${dShort(x.started_ts)}${x.stopped_ts ? ' по ' + dShort(x.stopped_ts) : ''}</b></li>`).join('');
+  const risks = `<ul class="pairs"><li><span>СКФ</span><b>${prof.egfr ?? '–'} мл/мин</b></li><li><span>Сопутствующее</span><b>${esc((prof.conditions || []).join(', ') || 'нет')}</b></li><li><span>Другие препараты</span><b>${esc(c.patient.meds.map((m) => m.name).join(', ') || 'нет')}</b></li>${rx}</ul>`;
+  const draw = (title, points, max, marks) => points.length ? [lineChart({ title, points, max, marks })] : [];
+  const worry = [...draw('По дневнику, 0–10', dia, 10, [3, 6]), ...draw('GAD-7, 0–21', series('gad7'), 21, MARKS.gad7)];
+  const mood = [...draw('PHQ-9, 0–27', series('phq9'), 27, MARKS.phq9), ...draw('PHQ-9 из опросника СППВР, 0–27', spS('phq9'), 27, MARKS.phq9)];
+  const ikso = spS('ikso');
+  const line = (name, ts, total, band) => ({ ts, html: `<tr><td data-l="Дата">${dShort(ts)}</td><td data-l="Метод">${name}</td><td data-l="Результат"><b>${total ?? '–'}</b></td><td data-l="Степень">${esc(band || '–')}</td></tr>` });
+  const hist = [...c.sppvr.slice(0, 6).map((s) => line('PHQ-9 в СППВР', s.ts, s.phq9, s.bands.phq9)), ...['gad7', 'phq9'].flatMap((k) => c.scales[k].slice(0, 4).map((s) => line(SC[k].name, s.ts, s.total, s.band)))].sort((x, y) => y.ts - x.ts).map((x) => x.html).join('');
+  el.innerHTML = `${panel('Тревога', worry, 'Выше значит тяжелее')}${panel('Депрессивные симптомы', mood, 'Выше значит тяжелее')}${worry.length || mood.length ? '' : '<p class="card">Пока нет записей для графиков.</p>'}
+    ${panel('Лечение', [`<h3>Приём препарата</h3>${adh}`, `<h3>Жалобы в дневнике</h3>${ae}`, `<h3>Профиль рисков</h3>${risks}`])}
+    <section class="panel"><header><h2>История измерений</h2><small>От новых к старым</small></header>${hist ? `<table class="grid-table keep"><thead><tr><th>Дата</th><th>Метод</th><th>Результат</th><th>Степень</th></tr></thead><tbody>${hist}</tbody></table>` : '<p class="muted in">Пока нет измерений.</p>'}
+      ${ikso.length ? `<details class="in"><summary>ИКСО · экспериментальный технический индикатор</summary>${lineChart({ title: 'ИКСО, 0–100', points: ikso, max: 100, marks: [50, 75, 90] })}</details>` : ''}
+      <p class="src in">GAD-7: Spitzer R.L. et al., Arch Intern Med 2006. PHQ-9: Kroenke K. et al., J Gen Intern Med 2001. Ответы о тревоге представлены отдельно без расчёта HADS-A.</p></section>`;
 }
 
 function drawChat() {
@@ -668,7 +682,7 @@ function drawChat() {
   }
   const c = D.card, el = $('#tabbody');
   const msgs = c.messages.map((m) => `<div class="msg ${m.system ? 'system' : m.from_role}">${esc(m.text)}<time>${m.system ? 'автоматически · ' : ''}${dTime(m.ts)}</time></div>`).join('');
-  el.innerHTML = `<div class="card case-chat"><h2>Сообщения</h2><div class="chat" id="chat">${msgs || '<p class="muted">Сообщений пока нет</p>'}</div>
+  el.innerHTML = `<div class="card case-chat chat-box"><header><h2>Переписка</h2><small>${esc(c.patient.name)}</small></header><div class="chat" id="chat">${msgs || '<p class="muted">Сообщений пока нет</p>'}</div>
     <form id="cf" class="row"><input type="text" class="grow" id="ct" placeholder="Сообщение пациенту" aria-label="Сообщение пациенту"><button class="btn primary">Отправить</button></form></div>`;
   const ch = $('#chat'); ch.scrollTop = ch.scrollHeight;
   $('#cf').onsubmit = async e=>{
@@ -683,15 +697,47 @@ function drawChat() {
   };
 }
 
-const ACT = { prescription_confirmed: 'Назначение Авиандра подтверждено', prescription_stopped: 'Терапия отменена', referral_confirmed: 'Маршрут подтверждён', referral_dismissed: 'Маршрут отклонён', protocol_recorded: 'Оценка показаний к госпитализации', exam_saved: 'Осмотр: отметки сохранены', med_added: 'Препарат внесён в список', med_removed: 'Препарат удалён из списка', visit_closed: 'Приём завершён', alert_ack: 'Алерт принят', alert_action: 'По алерту выполнено действие', advice_confirmed: 'Рекомендация по Авиандру принята', advice_dismissed: 'Рекомендация по Авиандру отклонена', advice_changed: 'Рекомендация по Авиандру изменена' };
+const ACT = { prescription_confirmed: 'Назначение Авиандра подтверждено', prescription_stopped: 'Терапия отменена', referral_confirmed: 'Маршрут подтверждён', referral_dismissed: 'Маршрут отклонён', protocol_recorded: 'Оценка показаний к госпитализации', exam_saved: 'Осмотр: отметки сохранены', med_added: 'Препарат внесён в список', med_removed: 'Препарат удалён из списка', visit_closed: 'Приём завершён', alert_ack: 'Алерт принят', alert_action: 'По алерту выполнено действие', advice_confirmed: 'Рекомендация по Авиандру принята', advice_dismissed: 'Рекомендация по Авиандру отклонена', call_recorded: 'Созвон записан', advice_changed: 'Рекомендация по Авиандру изменена' };
+// Подробности решения словами: в журнале они хранятся в служебном виде
+const EXAM = { meds_reconciled: ['список лекарств сверён', 'список лекарств не сверён'], bar_excluded: ['биполярность исключена очно', ''], psychotic: ['есть психотические симптомы', 'психотических симптомов нет'], somatoform: ['выраженная соматоформная коморбидность', ''], arrhythmia: ['тяжёлая аритмия', ''] };
+function decisionText({ action, detail }) {
+  const t = String(detail || '');
+  if (action === 'exam_saved' || action.startsWith('advice_')) {
+    try {
+      const o = JSON.parse(t);
+      if (action !== 'exam_saved') return o.reason || '';
+      const s = Object.keys(EXAM).filter((k) => k in o).map((k) => EXAM[k][o[k] ? 0 : 1]).filter(Boolean).concat(o.tsh != null ? 'ТТГ ' + String(o.tsh).replace('.', ',') + ' мЕд/л' : []).join(', ');
+      return s && s[0].toUpperCase() + s.slice(1);
+    } catch { return t; }
+  }
+  if (action === 'alert_ack') return t.replace(/^alert:\d+( \/ )?/, '');
+  if (action === 'prescription_stopped') return t.replace(/^rx:\d+$/, '');
+  return t;
+}
+const CALLER = { doctor: 'Звонок врача', patient: 'Звонок пациента', contact: 'Звонок близкого' };
+function contactsPanel(c) {
+  const rows = [...c.visits.map((v) => ({ ts: v.ts, kind: 'Приём', note: v.note })), ...c.calls.map((x) => ({ ts: x.ts, kind: CALLER[x.who] + (x.minutes ? ', ' + x.minutes + ' мин' : ''), note: x.note }))].sort((a, b) => b.ts - a.ts);
+  return `<section class="panel"><header><h2>Приёмы и созвоны</h2><small>${c.patient.profile.phone ? esc(c.patient.profile.phone) : 'От новых к старым'}</small></header>
+    <details class="in"><summary>Записать созвон</summary><form id="callf" class="call-form"><label class="small" for="call-who">Кто звонил<select id="call-who"><option value="doctor">Врач</option><option value="patient">Пациент</option><option value="contact">Близкий человек</option></select></label>
+      <label class="small" for="call-min">Минут<input type="number" id="call-min" min="1" max="240" value="10" required></label>
+      <label class="small grow" for="call-note">О чём говорили<input type="text" id="call-note" maxlength="1000" required></label><button class="btn primary">Сохранить</button></form></details>
+    <div class="table-scroll jt-box"><table class="grid-table"><thead><tr><th>Время</th><th>Что было</th><th>Итог</th></tr></thead>${rows.map((r) => `<tr><td class="nowrap" data-l="Время">${dTime(r.ts)}</td><td data-l="Что было">${esc(r.kind)}</td><td data-l="Итог">${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Приёмов и звонков пока нет</td></tr>'}</table></div></section>`;
+}
 function drawJournal() {
   const c = D.card, el = $('#tabbody');
-  const rows = c.decisions.map((x) => `<tr><td class="nowrap">${dTime(x.ts)}</td><td>${esc(x.name || 'система')}</td><td><b>${esc(ACT[x.action] || x.action)}</b><div class="small muted">${esc(x.detail || '')}</div></td></tr>`).join('');
-  el.innerHTML = `<div class="card"><div class="sect-title"><h2>История клинических решений</h2></div>
-    <details class="more"><summary>Проверка журнала</summary><p class="small muted">Каждое решение хранит автора, время и версию справочников (КР, инструкция, правила): <b>${esc(c.config_version)}</b>. Журнал защищён цепочкой хэшей.</p>
+  const rows = c.decisions.map((x) => `<tr><td class="nowrap" data-l="Время">${dTime(x.ts)}</td><td data-l="Автор">${esc(x.name || 'система')}</td><td data-l="Решение"><b>${esc(ACT[x.action] || x.action)}</b><div class="small muted">${esc(decisionText(x))}</div></td></tr>`).join('');
+  el.innerHTML = contactsPanel(c) + `<section class="panel"><header><h2>История клинических решений</h2></header>
+    <details class="in"><summary>Проверка журнала</summary><p class="small muted">Каждое решение хранит автора, время и версию справочников (КР, инструкция, правила): <b>${esc(c.config_version)}</b>. Журнал защищён цепочкой хэшей.</p>
     <div class="row"><button class="btn" id="verify">Проверить целостность</button><span id="vres" class="small"></span></div></details>
-    <div class="table-scroll"><table class="small jt"><tr class="muted"><td>Время</td><td>Автор</td><td>Решение</td></tr>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
-    </div></div>`;
+    <div class="table-scroll jt-box"><table class="grid-table"><thead><tr><th>Время</th><th>Автор</th><th>Решение</th></tr></thead>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
+    </div></section>`;
+  $('#callf').onsubmit = async (e) => {
+    e.preventDefault();
+    const pid = cId(), b = { who: $('#call-who').value, minutes: Number($('#call-min').value), note: $('#call-note').value.trim() };
+    const r = await api('POST', `/api/doctor/patients/${pid}/call`, b);
+    if (!r.ok) return toast('Созвон не сохранён. Заполните минуты и итог разговора.', 'info');
+    if (pid === D.sel) { await loadCard(); drawCard(); toast('Созвон записан', 'info'); }
+  };
   $('#verify').onclick = async () => {
     const r = await api('GET', '/api/doctor/audit/verify');
     $('#vres').innerHTML = r.data.ok ? `<span class="good">✓ цепочка не нарушена, записей: ${r.data.n}</span>` : `<span class="chk-crit">⚠ нарушение на записи ${r.data.broken_at}</span>`;
@@ -755,7 +801,7 @@ function mascotCard(h) {
 const gainBlock = (g) => (!P.home.safety && pilot.gaming() && P.gain > 0 && g ? `<div class="gain big" role="status">+${P.gain} искр ✦</div>${levelBar(g)}` : '');
 
 function pTop() {
-  return `<div class="topbar"><div class="brand">${LOGO}<span>Клинический компас</span></div><div class="read-actions"><button class="guide" aria-label="Как пользоваться"><span class="guide-full">Как пользоваться</span><span class="guide-short">Подсказки</span></button>${readingButton}${themeSwitch()}</div></div>`;
+  return `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div>${wireMid}<div class="read-actions"><button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${readingButton}${themeSwitch()}</div></div>`;
 }
 function drawPatient() {
   if(P.lastView !== P.view || ['scale','sppvr'].includes(P.view)) window.scrollTo(0,0); P.lastView = P.view; P.drawnAt = Date.now();
@@ -790,16 +836,27 @@ const phones = (h) => {
     <a class="phone" href="${tel(g.phone)}"><span>${esc(g.label.replace(/\s*\(круглосуточно\)/i, ''))}</span><b>${esc(g.phone)}</b></a></div>`;
 };
 const firstName = (h) => h.name.split(' ')[1] || h.name;
+// Номер врача в демо вымышленный (кода 000 нет), поэтому это не ссылка для звонка.
 const docContact = (h) => {
-  const d = h.safety && h.safety.doctor_contact;
-  if (d && d.phone.replace(/\D/g, '') === '70000000000') return '<p class="small">В демо телефон врача не указан.</p>';
-  return d ? `<a class="phone doc" href="tel:${d.phone.replace(/[^\d+]/g, '')}"><span>${esc(d.label)}<small>${esc(h.doctor.name)}</small></span><b>${esc(d.phone)}</b></a>` : '';
+  const d = h.emergency.doctor_contact;
+  return d ? `<div class="phone doctor-phone"><span>${esc(h.doctor.name)}<small>Ваш врач. Номер вымышленный, для демо</small></span><b>${esc(d.phone)}</b></div>` : '';
 };
+const SIGNAL_STEPS = { delivered: ['Сигнал у врача', 'Он уже в кабинете врача. Когда врач возьмёт его в работу, вы увидите это здесь.'], acknowledged: ['Врач принял сигнал', 'Врач свяжется с вами. Напишите в чат, если что-то изменилось.'] };
+const NO_DUTY = 'Это демо, дежурного врача здесь нет. При угрозе жизни звоните 112.';
 function safetyBanner(h) {
   if (!h.safety) return '';
-  return h.safety.status === 'acknowledged'
-    ? `<div class="banner ok" role="status"><div class="ico">✓</div><div><b>${esc(firstName(h))}, сигнал принят в тестовом кабинете. Реальный врач его не получит.</b><br>Если вам стало хуже или есть угроза жизни, звоните 112.${phones(h)}</div></div>`
-    : `<div class="banner soft survey-result" role="status">${MASCOT('care', 'sm')}<div><b>${esc(firstName(h))}, спасибо за ответы!</b><p>Опросник сохранён в тестовом кабинете. Реальный врач сигнал не получит.</p><strong>При угрозе жизни звоните 112.</strong><div class="phones">${docContact(h)}</div></div></div>`;
+  const st = h.safety.status, done = st === 'acknowledged', [title, text] = SIGNAL_STEPS[st];
+  return `<div class="banner signal ${done ? 'done' : ''}" role="status">${MASCOT('care', 'sm')}<div><h2>${title}</h2><p>${esc(firstName(h))}, ${text[0].toLowerCase() + text.slice(1)}</p>
+    <ol class="signal-steps"><li class="on">Отправлен</li><li class="${done ? 'on' : ''}">Принят врачом</li></ol>
+    <strong>${NO_DUTY}</strong><div class="phones">${docContact(h)}</div>${phones(h)}</div></div>`;
+}
+function offerGuide() {
+  const heading = $('[data-page=today] > .day-heading');
+  try { if (!heading || localStorage.getItem('smartair.guide-seen')) return; } catch { return; }
+  const done = () => { try { localStorage.setItem('smartair.guide-seen', 'yes'); } catch {} };
+  heading.insertAdjacentHTML('afterend', `<div class="guide-offer"><button class="guide guide-hero">${guideCard('Как пользоваться', 'Покажем главное прямо на этом экране')}<i aria-hidden="true">→</i></button><button class="guide-close" aria-label="Скрыть подсказку">×</button></div>`);
+  $('.guide-offer .guide').addEventListener('click', done);
+  $('.guide-close').onclick = () => { done(); $('.guide-offer').remove(); $('.topbar .guide').focus(); };
 }
 function drawPHome() {
   const h = P.home, g = h.game;
@@ -820,8 +877,8 @@ function drawPHome() {
   const msgs = h.messages.map((m) => `<div class="msg ${m.system ? 'system' : m.from_role}">${esc(m.text)}<time>${dTime(m.ts)}</time></div>`).join('');
   const mc = h.safety ? '' : mascotCard(h); P.justGain = 0;
   const sos = P.sosArmed
-    ? `<div class="banner soft"><div class="grow"><b>Отправить тестовый сигнал? Реальный врач его не получит.</b><div class="row" style="margin-top:8px"><button class="btn danger grow" id="sosgo">Да, мне нужна помощь</button><button class="btn" id="sosno">Отмена</button></div></div></div>`
-    : `<p class="sos-line"><button class="linkbtn" id="sos">Мне срочно нужна помощь</button><small>В демо сигнал поступит только в тестовый кабинет. При угрозе жизни звоните 112.</small></p>`;
+    ? `<div class="banner soft sos-ask"><div class="grow"><b>Отправить срочный сигнал врачу?</b><p>Он сразу появится в кабинете: ${esc(h.doctor.name)}. ${NO_DUTY}</p><div class="row" style="margin-top:8px"><button class="btn danger grow" id="sosgo">Отправить сигнал</button><button class="btn" id="sosno">Отмена</button></div></div></div>`
+    : `<p class="sos-line"><button class="btn sos-btn" id="sos">${sosIcon}Мне срочно нужна помощь</button><small>Сигнал сразу появится у врача. При угрозе жизни звоните 112.</small></p>`;
   app.innerHTML = `${pTop()}<div class="pat calm">${safetyBanner(h)}${mc}
     ${cta ? `<button class="btn primary big-cta" ${cta[0]}>${cta[1]}</button>` : ''}
     ${P.diarySaved && !h.safety ? '<p class="card all-done" role="status">Дневник сохранён в демо</p>' : !cta && !h.safety ? '<p class="card all-done" role="status">Все задания на сегодня выполнены</p>' : ''}
@@ -829,15 +886,17 @@ function drawPHome() {
     ${!h.safety && h.pilot ? pilot.quick(h.pilot) : ''}
     ${h.safety ? '' : noticesHTML(h.notices)}${medsFold(h.regimen, P.medsOpen)}
     ${more ? `<details class="fold"><summary>${g.diary_today ? 'Дневник и опросы' : 'Другие опросы'}</summary><div class="fold-b">${more}</div></details>` : ''}
-    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="small muted" style="margin:0 0 8px">${esc(h.doctor.name)}, ${esc(h.doctor.specialty)}. Тестовый чат. Используйте вымышленные данные.</p>
+    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="chat-who"><b>${esc(h.doctor.name)}</b><span>${esc(h.doctor.specialty)} · ${esc(h.emergency.doctor_contact.phone)}, номер вымышленный</span><small>Пишите только вымышленные данные</small></p>
       <div class="chat" id="chat">${msgs || '<p class="muted small">Здесь можно написать врачу</p>'}</div>
       <form id="cf" class="row"><input type="text" class="grow" id="ct" placeholder="Сообщение врачу" aria-label="Сообщение врачу"><button class="btn primary">Отправить</button></form></div></details>
     ${sos}
     ${h.pilot ? pilot.panels(h.pilot,h.safety) : ''}
     ${th}${dyn}
-    <p class="foot"><button class="linkbtn" id="lo">Выйти</button></p></div>`;
+    ${h.contacts ? `<section class="card my-contacts" id="my-contacts"><h3>Контакты в карте</h3><ul class="pairs"><li><span>Ваш телефон</span><b>${esc(h.contacts.phone)}</b></li>${h.contacts.close ? `<li><span>Близкий человек</span><b>${esc(h.contacts.close).replace(/\+7.*$/, (n) => `<span class="nowrap">${n}</span>`)}</b></li>` : ''}</ul></section>` : ''}
+    <p class="foot"><button class="linkbtn quit" id="lo">Выйти</button></p></div>`;
   P.refreshHome=drawPHome;
   journey(P,drawPHome);
+  offerGuide();
   patientCue($('.pat.calm'));
   pilot.bindPilot(P,api);
   P.diarySaved=false;
@@ -867,7 +926,7 @@ function drawPHome() {
   const sosB = $('#sos'); if (sosB) sosB.onclick = () => { P.sosArmed = true; drawPatient(); $('#sosno')?.scrollIntoView({block:'center'}); };
   const no = $('#sosno'); if (no) no.onclick = () => { P.sosArmed = false; drawPatient(); };
   const go = $('#sosgo'); if (go) go.onclick = async () => { go.disabled=true; const sent=await api('POST','/api/patient/sos'); if(!sent.ok){go.disabled=false;return toast('Сигнал не отправлен. Проверьте связь.', 'info');} P.sosArmed = false; await loadHome(); drawPatient(); window.scrollTo(0, 0); };
-  $('#cf').onsubmit = async (e) => { e.preventDefault(); const t = $('#ct').value.trim(); if (!t) return; const sent=await api('POST', '/api/patient/messages', { text: t }); if(!sent.ok)return toast('Не удалось отправить сообщение. Повторите попытку.', 'info'); P.messageDraft=''; toast('Сообщение в тестовом кабинете','info'); await loadHome(); P.chatOpen = true; drawPatient(); };
+  $('#cf').onsubmit = async (e) => { e.preventDefault(); const t = $('#ct').value.trim(); if (!t) return; const sent=await api('POST', '/api/patient/messages', { text: t }); if(!sent.ok)return toast('Не удалось отправить сообщение. Повторите попытку.', 'info'); P.messageDraft=''; toast('Сообщение отправлено врачу','info'); await loadHome(); P.chatOpen = true; drawPatient(); };
   const ch = $('#chat'); if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
@@ -876,7 +935,7 @@ function drawIntro() {
   app.innerHTML = `<div class="pat">${readingButton}${themeSwitch()}<button class="back" id="back" aria-label="Назад">←</button>
     <h2 style="margin-top:14px">${esc(P.spp.title)}</h2>
     <div class="card"><p>Вопросы о том, как вы себя чувствовали ${esc(P.spp.period)}. Здесь нет правильных и неправильных ответов, выбирайте то, что ближе всего.</p>
-      <p class="small muted">Ответы появятся в тестовом кабинете врача. Опросник не ставит диагноз: решения принимает врач.</p>
+      <p class="small muted">Ответы сразу появятся в кабинете врача. Опросник не ставит диагноз: решения принимает врач.</p>
       
       <button class="btn primary" style="width:100%" id="begin">Начать</button></div></div>`;
   $('#lo') && ($('#lo').onclick = logout);
@@ -982,7 +1041,7 @@ function drawSResult() {
   if (!shouldShowMetrics(r, P.home.safety)) return drawSafety();
   const clinDone = P.home.sppvr.clinical_done;
   app.innerHTML = `${pTop()}<div class="pat"><div class="card" style="text-align:center">${MASCOT(P.gain > 0 ? 'happy' : 'wave', 'lg')}<h2>${esc(firstName(P.home))}, благодарим за заполнение опросника</h2>
-    <div class="submission-status" role="status">✓ Сохранено в тестовом кабинете</div>
+    <div class="submission-status" role="status">✓ Ответы у врача</div>
     <p class="muted">Если вам станет хуже, свяжитесь с врачом.</p>${gainBlock(P.home.game)}
     ${r.retry_suggested ? '<p class="small muted">Врач может попросить вас уточнить некоторые ответы.</p>' : ''}</div>
     <button class="btn primary" style="width:100%;margin-bottom:14px" id="ok">На главную</button>
@@ -1161,9 +1220,8 @@ function drawMeds() {
 function drawSafety() {
   const h = P.home;
   app.innerHTML = `<div class="safety" role="status">${readingButton}${themeSwitch()}${MASCOT('care', 'lg')}
-    <p class="small">Учебный прототип: контакты требуют проверки командой.</p>
     <h1>${esc(firstName(h))}, благодарим за заполнение опросника</h1>
-    <p class="sf-p">Рекомендуем связаться с врачом. Ответы доступны в тестовом кабинете. Реальный врач не получит этот сигнал.</p>
+    <p class="sf-p">Рекомендуем связаться с врачом. Ваши ответы и сигнал уже в кабинете врача. ${NO_DUTY}</p>
     <div class="phones">${docContact(h)}</div>
     <p class="sf-p small">Если станет хуже или вам нужна помощь прямо сейчас, позвоните:</p>
     ${phones(h)}
@@ -1200,7 +1258,7 @@ function drawResult() {
   if (P.home.safety || r.alert) return drawSafety();
   app.innerHTML = `${pTop()}<div class="pat">
     <div class="card" style="text-align:center">${MASCOT(P.gain > 0 ? 'happy' : 'wave', 'lg')}<div class="muted">${esc(def.name)}</div><div class="big">${r.total} <span class="muted" style="font-size:calc(16px * var(--reader,1))">из ${def.max}</span></div>
-      <p class="muted">Результат в тестовом кабинете. Обсудите его с врачом.</p>${gainBlock(P.home.game)}</div>
+      <p class="muted">Врач уже видит результат. Обсудите его на приёме.</p>${gainBlock(P.home.game)}</div>
     <button class="btn primary" style="width:100%" id="ok">На главную</button></div>`;
   $('#ok').onclick = () => { P.view = 'home'; drawPatient(); };
 }
@@ -1294,9 +1352,9 @@ document.addEventListener('click',e=>{
     ['[data-page=today] > [data-diary]','Дневник','Отметьте самочувствие и сохраните запись.'],
     ['#brief > summary','Сегодня тяжело','Можно оставить короткую отметку. Опрос остаётся доступен.'],
     ['.fold:has(.qrow) > summary',$('.fold:has(.qrow) > summary')?.textContent,$('.qrow[data-diary]')?'Добавьте запись за сегодня или пройдите опрос.':'Раскройте список и выберите опрос.'],
-    ['.fold:has(#cf) > summary','Связь с врачом','Это тестовый чат. Пишите только вымышленные данные.'],
+    ['.fold:has(#cf) > summary','Связь с врачом','Врач увидит сообщение в карте. Пишите только вымышленные данные.'],
     ['.meds-fold > summary','Лекарства и БАДы','Отмечайте приём и ведите список. Врач увидит изменения.'],
-    ['#sos','Срочный сигнал','Сигнал тестовый. При угрозе жизни звоните 112.'],
+    ['#sos','Срочный сигнал','Сигнал сразу появится у врача в кабинете. Это демо, при угрозе жизни звоните 112.'],
     ['#benefit > summary','Скидка · демо','Один день — один зачёт. Скидка условная.'],
     ['#new-entry','История','Добавьте запись за сегодня. Прошлые дни можно открыть в календаре.'],
     ['#appearance > summary','Оформление','Здесь меняются палитра, ночной режим и вид главной.'],
@@ -1307,7 +1365,7 @@ document.addEventListener('click',e=>{
     ['.therapy-fold > summary','Моя терапия','Здесь указаны назначение и схема приёма.'],
     ['.dynamics-fold > summary','Моя динамика','Сравните результаты опросов на графиках.'],
 
-    ['#sosgo','Подтверждение','Это тестовый сигнал. Для возврата без отправки выберите «Отмена».'],
+    ['#sosgo','Подтверждение','Врач увидит сигнал сразу. Для возврата без отправки выберите «Отмена».'],
     ['.foot .choose-plush','Персонаж','Выберите помощника или отключите персонажей.'],
     ['#lo','Смена роли','Выйдите, чтобы открыть кабинет врача.']
   ]).filter(([selector])=>$(selector) && !$(selector).closest('[hidden]:not([data-page]):not([data-rail]):not(#mis-draft)') && (selector!=='.return-list'||matchMedia('(max-width:900px)').matches));

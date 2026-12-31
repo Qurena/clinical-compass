@@ -205,7 +205,6 @@ html.enlarged #app .pat .survey-result .sheep{margin-bottom:10px}
  #app .pat [data-rail] input[type=date]{display:block;min-height:44px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:9px;width:100%}
  #app .pat [data-rail] :is(#agenda,#benefit){margin-bottom:16px}
  #app .pat [data-rail] .linkbtn{color:var(--primary);text-align:left}
- #app .pat [data-rail] .linkbtn:hover{text-decoration-thickness:2px}
  #app .pat [data-rail] .calendar button{min-width:0}
  #app .pat [data-rail] .calendar b{max-width:100%}
 }
@@ -330,7 +329,6 @@ html.night body:has(.doc) :is(.banner.crit,.banner.red,.ddi.red,.badge.crit,.bad
 html.night body:has(.doc) :is(.banner.soft,.ddi.grey,.chip-st.grey){background:#303c50;color:#e6efff}
 html.night body:has(.doc) :is(.banner .small:not(button),.banner .muted,.banner .ico,.ddi .muted,.banner .linkbtn,.banner summary,.ddi .small:not(button)){color:inherit}
 html.night body:has(.doc) :is(.chk-warn,.warn-text){color:#ffdb89}
-html.night body:has(.doc) .banner .linkbtn{text-decoration:underline}
 html.night body:has(.doc) .banner :is(.btn.primary,.btn.danger){white-space:normal}
 html.night body:has(.doc) .doctor-account .menu-pop{top:calc(100% + 4px);max-width:min(300px,92vw);max-height:60dvh;overflow:auto}
 html.night body:has(.doc) :is(.technical-report,.modal-box,.transfer,.walk){overflow-wrap:anywhere}

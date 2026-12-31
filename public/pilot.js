@@ -140,7 +140,7 @@ export async function report(api){
   const {ok,data}=await api('GET','/api/doctor/pilot');
   if(!ok){area.textContent='Нет связи с сервером';return}
   const next=JSON.stringify(data);if(auto&&next===lastData)return;lastData=next;
-  area.innerHTML=`<p>Обновление каждые 15 с. Браузеров в кабинете пациента — ${data.total}.</p>
+  area.innerHTML=`<p>Обновление каждые 15 с. Браузеров в кабинете пациента: ${data.total}${data.sample?', из них '+data.sample+' внесены для примера':''}.</p>
   ${data.rows.map(([name,value])=>`<div class="row spread pilot-stat"><span>${esc(name)}</span><b>${esc(value)}</b></div>`).join('')}
   <details><summary>Как считаем</summary><p>С начала сбора по сегодня, по Москве. Возврат на 7-й и 14-й день учитывается после окончания соответствующего дня. После пропуска — возврат после целого дня без активности. Для дневника берём последнее заполнение за день, для режима и оценки — последний выбор. Использование и сбои считаются по доле браузеров хотя бы с одним событием. Предпочтения считаются среди ответивших по последнему выбору. Процент открытий скидки показывает интерес к условиям. Это демонстрация, в ней могут участвовать сотрудники.</p></details>
   <p><button class="btn" id="csv-pilot">Скачать CSV</button></p>
@@ -148,7 +148,7 @@ export async function report(api){
   <div class="chips">${[1,2,3,4,5].map(n=>'<button class="chip" data-rate="'+n+'">'+n+'</button>').join('')}<button class="linkbtn" data-rate="0">Убрать оценку</button></div><span role="status"></span>`;
   area.querySelector('#csv-pilot').onclick=()=>{
    const a=document.createElement('a');a.download='SmartAIR-demo-'+new Date().toISOString().slice(0,10)+'.csv';
-   a.href=URL.createObjectURL(new Blob(['\ufeff'+[['Демо · браузеры',data.total],...data.rows].map(r=>r.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+   a.href=URL.createObjectURL(new Blob(['\ufeff'+[['Демо · браузеры',data.total],...(data.sample?[['Из них внесены для примера',data.sample]]:[]),...data.rows].map(r=>r.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
   };
   for(const b of area.querySelectorAll('[data-rate]'))b.onclick=async()=>{

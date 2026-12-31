@@ -300,7 +300,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 /* v4: спокойный интерфейс (ориентир: Flo): мало кнопок, один главный шаг, остальное свёрнуто */
 .pat.calm { padding-top: 6px; }
 .big-cta { width: 100%; padding: 15px 18px; font-size: 17px; border-radius: 999px; margin: 4px 0 14px; }
-.linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 4px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 4px; cursor: pointer; text-decoration: none; }
 .linkbtn:hover { color: var(--primary); }
 .back { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 18px; color: var(--navy); cursor: pointer; margin-bottom: 6px; }
 details.fold { background: #fff; border: 1px solid var(--line); border-radius: 16px; margin-bottom: 10px; }

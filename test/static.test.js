@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
 
 // Раздача статики: каталоги и выход за public не должны давать 500 или отдавать исходники сервера.
-const { server } = createApp(':memory:');
+const { server } = createApp(':memory:', { history: false });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());

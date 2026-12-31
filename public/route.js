@@ -1,5 +1,7 @@
 import {patientWidgets} from './patient-widgets.js';
 import {event} from './pilot.js';
+// Значки меню одни и те же на телефоне и компьютере.
+const icons=['M3 10 12 3l9 7v11h-6v-7H9v7H3Z','M5 3h15v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M8 3v18m4-13h5m-5 4h4','M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 1-2ZM8 10h9','M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0'];
 import {day,iso,parseDate} from './card-template.js';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -104,7 +106,7 @@ export function journey(P,refresh){
  const today=x.end,profile=P.me.id;
  const full=new Map((h.records||h.diary).map(r=>[day(r.ts),r])),brief=new Map(x.short.map(r=>[r.d,r]));
  const rows=[...full.values()].sort((a,b)=>a.ts-b.ts);
- const key='appt-'+profile,appt=parseDate(get(key)),hasDate=Number.isFinite(appt)&&appt>=today;
+ const key='appt-'+profile,appt=parseDate(get(key)||h.next_visit||''),hasDate=Number.isFinite(appt)&&appt>=today;
  const last=Math.max(0,...h.messages.filter(m=>m.from_role==='doctor'&&!m.system).map(m=>m.ts));
  const unread=last>Number(get('seenDoctor-'+profile,0));
  const mode=get('density','standard');
@@ -130,22 +132,21 @@ export function journey(P,refresh){
   cta.classList.remove('primary');const bubble=home.querySelector('.bubble');if(bubble)bubble.textContent='На сегодня всё готово';
  }
  add(home,take('.notices'),cta,take('#brief'));
- if(unread)home.insertAdjacentHTML('beforeend','<button class="ux-action" data-go="messages">Новое сообщение врача →</button>');
+ if(unread)home.insertAdjacentHTML('beforeend','<button class="ux-action fresh" data-go="messages">Новое сообщение врача →</button>');
  if(mode==='simple'&&!unread)home.insertAdjacentHTML('beforeend','<button class="ux-action" data-go="messages">Связь с врачом →</button>');
  add(home,take('.diary-link'),take('.meds-fold'),other,therapy);
- history.innerHTML=`<div class="row spread"><h2>Мой дневник</h2><button class="linkbtn" id="new-entry">+ Запись</button></div>${calendarUI}<div id="record"></div><div class="card"><div class="row spread"><select aria-label="Показатель" id="graph-key">${Object.entries(series).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select aria-label="Период" id="graph-n"><option value="7">7 дней</option><option value="14">14 дней</option><option value="30">30 дней</option></select></div><div id="graph"></div><button class="linkbtn" data-go="questions">Добавить вопрос к приёму →</button></div>`;
+ history.innerHTML=`<div class="row spread"><h2>Мой дневник</h2><button class="btn tool" id="new-entry">+ Запись</button></div>${calendarUI}<div id="record"></div><div class="card"><div class="row spread"><select aria-label="Показатель" id="graph-key">${Object.entries(series).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><select aria-label="Период" id="graph-n"><option value="7">7 дней</option><option value="14">14 дней</option><option value="30">30 дней</option></select></div><div id="graph"></div><button class="linkbtn" data-go="questions">Добавить вопрос к приёму →</button></div>`;
  add(history,take('#week'),dyn);
  messages.innerHTML=`<h2>Связь с врачом</h2><div class="card"><label>Следующий приём <input type="date" id="appointment" min="${iso(today)}" value="${hasDate?iso(appt):''}"></label><small>Дата сохранится здесь. Записаться на приём нужно в клинике.</small></div>`;
  add(messages,chat,take('#agenda'),messages.querySelector('.card'));
  chat.querySelector('summary').textContent='Переписка';
  chat.querySelector('#cf').insertAdjacentHTML('beforebegin','<div class="chips"><button class="chip" data-template="Хочу обсудить самочувствие. ">Самочувствие</button><button class="chip" data-template="У меня вопрос о плане лечения. ">План лечения</button></div>');
- settings.innerHTML='<h2>Профиль</h2>'+stylePanel()+'<button class="ux-action" id="help-tour">Как пользоваться →</button>';
- add(settings,take('#prefs'),take('#benefit'),take('.foot'));
+ settings.innerHTML='<h2>Профиль</h2>'+stylePanel();
+ add(settings,take('#prefs'),take('#benefit'),take('#my-contacts'),take('.foot'));
  if($('#benefit'))$('#benefit').hidden=get('perk')==='hide';
  $('#show-perk').onchange=e=>{set('perk',e.target.checked?'show':'hide');if($('#benefit'))$('#benefit').hidden=!e.target.checked};
  $('#appointment').onchange=e=>{if(e.target.validity.valid){set(key,e.target.value);refresh()}};
- $('#help-tour').onclick=()=>$('.guide').click();
- root.insertAdjacentHTML('beforeend',`<nav class="route-nav" aria-label="Кабинет пациента">${['Сегодня','Дневник','Чат','Профиль'].map((s,i)=>`<button data-go="${Object.keys(pages)[i]}">${s}${i===2&&unread?'<em> •</em>':''}</button>`).join('')}</nav>`);
+ root.insertAdjacentHTML('beforeend',`<nav class="route-nav" aria-label="Кабинет пациента">${['Сегодня','Дневник','Чат','Профиль'].map((s,i)=>`<button data-go="${Object.keys(pages)[i]}"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[i]}"/></svg><span>${s}</span>${i===2&&unread?'<em> •</em>':''}</button>`).join('')}</nav>`);
  const showDay=d=>{
   P.selectedDay=d;
   const daily=(h.records||h.diary).filter(r=>day(r.ts)===d);
@@ -155,12 +156,11 @@ export function journey(P,refresh){
   history.querySelectorAll('[data-day]').forEach(b=>b.classList.toggle('current',+b.dataset.day===d));
  };
  const graph=()=>{$('#graph').innerHTML=plot(rows,$('#graph-key').value,today,+$('#graph-n').value)};
- $('#graph-key').onchange=$('#graph-n').onchange=graph;graph();showDay(P.selectedDay??today);
+ $('#graph-key').onchange=$('#graph-n').onchange=graph;graph();showDay(P.selectedDay??(!brief.has(today)&&!rows.some(r=>day(r.ts)===today)&&rows.length?day(rows.at(-1).ts):today));
 
  const cards=patientWidgets({home,settings,profile,mode,calendarUI,rows,plot,today,appointment:hasDate?date(appt):'Дата пока не указана',agenda:x.agenda.length,lastDate:rows.length?miniDate(day(rows.at(-1).ts)):'',safe:h.safety});
  const rails={},moved=[];
  let mobileAppearance=false;
- const icons=['M3 10 12 3l9 7v11h-6v-7H9v7H3Z','M5 3h15v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M8 3v18m4-13h5m-5 4h4','M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 1-2ZM8 10h9','M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0'];
  function move(el,rail){
   if(!el)return;
   const mark=document.createComment('');el.before(mark);moved.push([mark,el]);rail.append(el);
@@ -175,7 +175,6 @@ export function journey(P,refresh){
   }
   if(rails.today)return;
   mobileAppearance=take("#appearance").open;
-  root.querySelectorAll('nav button').forEach((el,i)=>el.insertAdjacentHTML('afterbegin','<svg class="desk-only" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>'));
   for(const [id,page] of Object.entries(pages)){
    const rail=document.createElement('aside');rail.dataset.rail=id;rail.hidden=page.hidden;rails[id]=rail;root.append(rail);
   }
@@ -185,7 +184,7 @@ export function journey(P,refresh){
   move(take('#record'),rails.history);
   rails.history.insertAdjacentHTML('afterbegin','<h3>Записи за день</h3>');
   move(take('#agenda'),rails.messages);move(take('.card:has(#appointment)'),rails.messages);
-  move(take('#help-tour'),rails.profile);move(take('#benefit'),rails.profile);move(take('.foot'),rails.profile);
+  move(take('[data-page=profile]>.edit-cards'),rails.profile);move(take('#benefit'),rails.profile);
   rails.profile.insertAdjacentHTML('afterbegin','<h3>Мой кабинет</h3>');
  };
  root.arrange();

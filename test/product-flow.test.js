@@ -18,7 +18,7 @@ test('сводка экранирует сообщение пациента и �
 });
 
 test('Анна: сохранение, SSE, повтор запроса и обновлённая сводка врача', async () => {
-  const { server, db } = createApp(':memory:');
+  const { server, db } = createApp(':memory:', { history: false });
   await new Promise((r)=>server.listen(0,r));
   const base=`http://127.0.0.1:${server.address().port}`;
   const login=async name=>{const r=await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({login:name,password:'demo'})});return r.headers.get('set-cookie').split(';')[0];};

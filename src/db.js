@@ -107,9 +107,8 @@ export function insertSppvr(db, pid, answers, timing, clinical, ts = Date.now())
 const chainHash = (prev, ts, uid, action, entity, detail) =>
   createHash('sha256').update([prev, ts, uid ?? '', action, entity ?? '', detail ?? ''].join('|')).digest('hex');
 
-export function audit(db, userId, action, entity, detail) {
+export function audit(db, userId, action, entity, detail, ts = Date.now()) {
   const prev = db.prepare('SELECT hash FROM audit ORDER BY id DESC LIMIT 1').get();
-  const ts = Date.now();
   const d = detail ? String(detail) : null;
   const ph = prev ? prev.hash : '';
   db.prepare('INSERT INTO audit(ts,user_id,action,entity,detail,prev_hash,hash) VALUES (?,?,?,?,?,?,?)')
