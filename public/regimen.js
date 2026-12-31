@@ -71,12 +71,13 @@ export function regimenPage(app,{P,api,toast,tools,home,photo,clarify}){
 const LBL={red:'КРАСНЫЙ',orange:'ОРАНЖЕВЫЙ',yellow:'ЖЁЛТЫЙ'};
 const ACTION={started:'начат приём',stopped:'приём прекращён',dose:'изменена доза',schedule:'изменена частота'};
 const BY={patient:'пациент',doctor:'врач',system:'перенесено из списка'};
+const bar=n=>`<span class="take-bar"><b>${n}%</b><i aria-hidden="true"><u style="width:${n}%"></u></i></span>`;
 export function medsTable(items,rx){
- const own=rx?`<tr><td data-l="Средство"><b>Авиандр</b><div class="small muted">Назначен врачом</div></td><td data-l="Режим">2 р/сут</td><td data-l="Приём">${rx.pct!=null?`<b>${rx.pct}%</b> доз по дневнику`:'Нет отметок'}</td><td data-l="Период">с ${short(rx.started_ts)}${rx.stopped_ts?' по '+short(rx.stopped_ts):''}</td></tr>`:'';
+ const own=rx?`<tr><td data-l="Средство"><b>Авиандр</b><div class="small muted">Назначен врачом</div></td><td data-l="Режим">2 р/сут</td><td data-l="Приём">${rx.pct!=null?`${bar(rx.pct)}<div class="small muted">доз по дневнику</div>`:'Нет отметок'}</td><td data-l="Период">с ${short(rx.started_ts)}${rx.stopped_ts?' по '+short(rx.stopped_ts):''}</td></tr>`:'';
  const row=x=>`<tr class="${x.stopped_ts?'muted':''}"><td data-l="Средство"><b>${esc(x.name)}</b>${x.dose?' '+esc(x.dose):''}<div class="small muted">${KIND[x.kind]} · ${x.source==='patient'?'со слов пациента':'внёс врач'}</div></td>
- <td data-l="Режим">${schedule(x)}</td><td data-l="Приём">${x.pct!=null?`<b>${x.pct}%</b><div class="small muted">отмечено дней ${x.marked} из ${x.days}${x.missed_streak>1?' · пропусков подряд '+x.missed_streak:''}</div>`:x.prn?'<span class="muted">не считается</span>':'<span class="muted">нет отметок</span>'}</td>
+ <td data-l="Режим">${schedule(x)}</td><td data-l="Приём">${x.pct!=null?`${bar(x.pct)}<div class="small muted">отмечено дней ${x.marked} из ${x.days}${x.missed_streak>1?' · пропусков подряд '+x.missed_streak:''}</div>`:x.prn?'<span class="muted">не считается</span>':'<span class="muted">нет отметок</span>'}</td>
  <td data-l="Период">с ${short(x.started_ts)}${x.stopped_ts?' по '+short(x.stopped_ts):''}</td></tr>`;
- return items.length||rx?`<table class="med-table"><thead><tr><th>Средство</th><th>Режим</th><th>Принято</th><th>Период</th></tr></thead><tbody>${own}${items.map(row).join('')}</tbody></table>`:'<p class="muted">Пациент пока не внёс лекарства и БАДы.</p>';
+ return items.length||rx?`<table class="med-table grid-table"><thead><tr><th>Средство</th><th>Режим</th><th>Принято</th><th>Период</th></tr></thead><tbody>${own}${items.map(row).join('')}</tbody></table>`:'<p class="muted in">Пациент пока не внёс лекарства и БАДы.</p>';
 }
 export const logList=log=>log.length?`<ul class="list small">${log.map(l=>`<li>${short(l.ts)} · <b>${esc(l.name)}</b> · ${ACTION[l.action]||l.action}${l.detail?' · '+esc(l.detail):''} <span class="muted">(${BY[l.by_role]||''})</span></li>`).join('')}</ul>`:'<p class="muted small">Изменений не было.</p>';
 export function pairsHTML(p){
@@ -86,8 +87,8 @@ export function pairsHTML(p){
 }
 export function doctorMeds(c){
  const r=c.regimen,rx=c.prescriptions.find(x=>x.status==='active');
- return `<div class="card"><h2>Лекарства и БАДы за 14 дней</h2>${r.nameless?`<p class="chk-warn">Есть средства без названия: ${r.nameless}. Уточните по упаковкам.</p>`:''}${medsTable(r.items,rx&&{...rx,pct:c.adherence.pct})}
- <p class="small muted">Процент считается по дням с отметкой. День без отметки не равен пропуску.</p></div>
- <div class="card"><h2>Сочетания между собой</h2>${pairsHTML(r.pairs)}</div>
- <div class="card"><h2>Изменения состава</h2>${logList(r.log)}</div>`;
+ return `<section class="panel"><header><h2>Лекарства и БАДы</h2><small>За 14 дней</small></header>${r.nameless?`<p class="chk-warn in">Есть средства без названия: ${r.nameless}. Уточните по упаковкам.</p>`:''}${medsTable(r.items,rx&&{...rx,pct:c.adherence.pct})}
+ <p class="small muted in">Процент считается по дням с отметкой. День без отметки не равен пропуску.</p></section>
+ <div class="panel-pair"><section class="panel"><header><h2>Сочетания между собой</h2></header><div class="in">${pairsHTML(r.pairs)}</div></section>
+ <section class="panel"><header><h2>Изменения состава</h2></header><div class="in">${logList(r.log)}</div></section></div>`;
 }

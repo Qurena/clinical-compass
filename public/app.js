@@ -15,7 +15,7 @@ import {readPackage, stopPhotoReader} from './med-photo.js?v=1';
 import {medsFold, noticesHTML, bindTake, takeChips, regimenPage, doctorMeds} from './regimen.js';
 import {period} from './period.js';
 import {library, alertSettings} from './library.js';
-import {wireHead, wireHeadShort, wireBloom} from './wire.js';
+import {wireHead, wireMid, wireBloom} from './wire.js';
 // Роли «Врач» и «Пациент» в одном приложении; клиническая логика не зависит от маскота.
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -62,27 +62,34 @@ function toast(html, kind = '') {
 const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="kkl-bg" x1="8" y1="2" x2="56" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C5D6F0"/><stop offset="1" stop-color="#6F8FC8"/></linearGradient></defs><rect width="64" height="64" rx="20" fill="url(#kkl-bg)"/><circle cx="32" cy="32" r="23" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-dasharray="1.2 4.4" stroke-linecap="round"/><g transform="translate(32 32) scale(.8) translate(-32 -32)"><path d="M32 6 37 27 58 32 37 37 32 58 27 37 6 32 27 27z" fill="#FBF0DC"/><path d="M32 6 37 27H27z" fill="#F29C8C"/></g><circle cx="32" cy="32" r="3.1" fill="#1B2A4E" stroke="#FBF0DC" stroke-width="1.5"/></svg>';
 
 // ---------- график ----------
-function lineChart({ title, points, max, marks = [], w = 340, h = 160, unit = '' }) {
-  const L = 28, R = 10, T = 14, B = 24;
-  const iw = w - L - R, ih = h - T - B;
+function lineChart({ title, points, max, marks = [], w = 340, h = 150, unit = '' }) {
+  const last = points[points.length - 1], first = points[0];
+  const band = last?.band ? ` <small>${esc(last.band)}</small>` : '';
+  const head = `<figcaption><span>${esc(title)}</span>${last ? `<b>${last.total}${unit}${band}</b>` : ''}</figcaption>`;
+  if (!points.length) return `<figure class="graph">${head}<p class="muted small">Нет данных</p></figure>`;
+  // Один результат показываем на шкале: линии из одной точки не бывает.
+  if (points.length === 1) return `<figure class="graph one">${head}<div class="scale" role="img" aria-label="${esc(title)}: ${last.total} из ${max}"><i style="width:${100 * last.total / max}%"></i>${marks.map((m) => `<span style="left:${100 * m / max}%">${m}</span>`).join('')}</div><p class="muted small">Один результат, ${dShort(last.ts)}</p></figure>`;
+  const L = 30, R = 14, T = 20, B = 24, iw = w - L - R, ih = h - T - B, inset = 10;
   const y = (v) => T + ih - (v / max) * ih;
-  let xs;
-  if (points.length <= 1) xs = points.map(() => L + iw / 2);
-  else {
-    const t0 = points[0].ts, t1 = points[points.length - 1].ts;
-    xs = points.map((p) => L + ((p.ts - t0) / (t1 - t0 || 1)) * iw);
-  }
-  const grid = marks.map((m) => `<line x1="${L}" x2="${w - R}" y1="${y(m)}" y2="${y(m)}" stroke="#b9c7c2" stroke-dasharray="3 3"/><text x="${L - 4}" y="${y(m) + 3}" text-anchor="end">${m}</text>`).join('');
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${y(p.total).toFixed(1)}`).join(' ');
-  const dots = points.map((p, i) => `<circle cx="${xs[i].toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="4" fill="#0f5c55"/><text x="${xs[i].toFixed(1)}" y="${(y(p.total) - 8).toFixed(1)}" text-anchor="${i === 0 && points.length > 1 ? 'start' : i === points.length - 1 && points.length > 1 ? 'end' : 'middle'}" style="fill:#14231f;font-weight:700">${p.total}${unit}</text>`).join('');
-  const anchor = (i) => (points.length > 1 && i === 0 ? 'start' : points.length > 1 && i === points.length - 1 ? 'end' : 'middle');
-  const dates = points.map((p, i) => (i === 0 || i === points.length - 1 || points.length < 6) ? `<text x="${xs[i].toFixed(1)}" y="${h - 6}" text-anchor="${anchor(i)}">${dShort(p.ts)}</text>` : '').join('');
-  const empty = points.length ? '' : `<text x="${w / 2}" y="${h / 2}" text-anchor="middle">нет данных</text>`;
-  return `<figure style="margin:0"><figcaption class="small muted" style="margin-bottom:2px"><b>${esc(title)}</b></figcaption>
-    <svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}">
-    <line x1="${L}" x2="${L}" y1="${T}" y2="${T + ih}" stroke="#8a9a95"/><line x1="${L}" x2="${w - R}" y1="${T + ih}" y2="${T + ih}" stroke="#8a9a95"/>
-    ${grid}<path d="${path}" fill="none" stroke="#0f5c55" stroke-width="2.5" stroke-linejoin="round"/>${dots}${dates}${empty}</svg></figure>`;
+  const xs = points.map((p) => L + inset + ((p.ts - first.ts) / (last.ts - first.ts || 1)) * (iw - inset));
+  const levels = [...new Set([0, ...marks, max])].filter((m) => m === max || (max - m) / max > .09);
+  const grid = levels.map((m) => `<line x1="${L}" x2="${w - R}" y1="${y(m)}" y2="${y(m)}"${m ? ' stroke-dasharray="2 4"' : ''}/><text x="${L - 8}" y="${y(m) + 3.5}" text-anchor="end">${m}</text>`).join('');
+  const xy = points.map((p, i) => `${xs[i].toFixed(1)},${y(p.total).toFixed(1)}`);
+  // Подписываем только края и смену значения, чтобы цифры не слипались.
+  let shown = -99;
+  const value = (p, i) => {
+    const end = i === points.length - 1;
+    if (!(i === 0 || end || p.total !== points[i - 1].total) || (!end && (xs[i] - shown < 26 || xs[xs.length - 1] - xs[i] < 26))) return '';
+    shown = xs[i];
+    return `<text class="v" x="${xs[i].toFixed(1)}" y="${(y(p.total) - 8).toFixed(1)}" text-anchor="middle">${p.total}</text>`;
+  };
+  const dots = points.map((p, i) => `<circle cx="${xs[i].toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="3.5"><title>${dShort(p.ts)}: ${p.total}</title></circle>${value(p, i)}`).join('');
+  const dates = `<text x="${xs[0].toFixed(1)}" y="${h - 6}" text-anchor="start">${dShort(first.ts)}</text><text x="${w - R}" y="${h - 6}" text-anchor="end">${dShort(last.ts)}</text>`;
+  return `<figure class="graph">${head}<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}: ${points.map((p) => p.total).join(', ')}">
+    <g class="g">${grid}</g><polygon points="${xs[0].toFixed(1)},${y(0)} ${xy.join(' ')} ${xs[xs.length - 1].toFixed(1)},${y(0)}"/><polyline points="${xy.join(' ')}"/>${dots}${dates}</svg></figure>`;
 }
+// Блок кабинета: заголовок отделён линией, ячейки внутри разделены линиями.
+const panel = (title, cells, note = '', cols = cells.length) => cells.length ? `<section class="panel"><header><h2>${title}</h2>${note ? `<small>${note}</small>` : ''}</header><div class="cells c${cols}">${cells.map((c) => `<div>${c}</div>`).join('')}</div></section>` : '';
 const MARKS = { gad7: [5, 10, 15], phq9: [5, 10, 15, 20], anx: [8, 11, 15], dep: [5, 10, 15, 20] };
 const SC = { gad7: { name: 'GAD-7', max: 21 }, phq9: { name: 'PHQ-9', max: 27 } };
 const SEV = {
@@ -251,7 +258,7 @@ function drawDoctor() {
       ${counts.length ? `<div class="row case-signals">${counts.map(([s,n])=>sevBadge(s,n>1?SEV[s].label+' × '+n:SEV[s].label)).join('')}</div>` : ''}
     </button>`;
   }).join('');
-  app.innerHTML = `<div class="topbar">${wireHeadShort}<div class="brand">${LOGO}<span>Клинический компас</span></div><span class="grow"></span><span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
+  app.innerHTML = `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div>${wireMid}<span class="small" id="live"></span><button class="linkbtn small" id="alert-sound" type="button" ${doctorAlertSound.enabled?'hidden':''}>Включить звук сигналов</button>
       <button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${lensButton}${themeSwitch()}<div class="doctor-account"><details class="menu"><summary>${esc(D.me.name)}</summary><div class="menu-pop"><button class="linkbtn" id="alert-settings">Настройки сигналов</button><button class="linkbtn" id="pilot-report">Апробация</button><button class="linkbtn" id="companions-report">Выбор персонажей</button><button class="linkbtn" id="mt">Метрики</button><span class="small muted" id="audio-state">${doctorAlertSound.enabled?'Звук сигналов включён':'Звук сигналов выключен'}</span></div></details><button class="exit-doctor" id="exit-doctor"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg>Выйти</button></div></div>
     <div class="doc ${D.mobileCard?'focused-case':''}"><aside class="plist" id="patients"><h2>Пациенты на приёме</h2>${items}<button class="btn" id="library">Медицинская база</button></aside><main id="main"></main></div>`;
   $('.topbar').after(notices);
@@ -631,7 +638,7 @@ function openRxDialog() {
 
 function drawPeriod() {
   const c = D.card, el = $('#tabbody');
-  period(el, c, { api, lineChart, marks: MARKS, active: () => D.card === c && D.tab === 'period', toCard(from, to) {
+  period(el, c, { api, lineChart, panel, marks: MARKS, active: () => D.card === c && D.tab === 'period', toCard(from, to) {
     D.tab = 'overview'; drawCard();
     const [a, b] = document.querySelectorAll('.period-tools input');
     a.value = from; b.value = to; $('.mis-open').click(); $('.period-tools').scrollIntoView({ block: 'start' });
@@ -640,35 +647,30 @@ function drawPeriod() {
 
 function drawDynamics() {
   const c = D.card, el = $('#tabbody');
-  const series = (k) => [...c.scales[k]].reverse().map((s) => ({ ts: s.ts, total: s.total }));
+  const series = (k) => [...c.scales[k]].reverse().map((s) => ({ ts: s.ts, total: s.total, band: s.band }));
   const sp = [...c.sppvr].reverse();
-  const spS = (k) => sp.map((s) => ({ ts: s.ts, total: k === 'ikso' ? s.quality.score : s[k] })).filter((x) => x.total != null);
+  const spS = (k) => sp.map((s) => ({ ts: s.ts, total: k === 'ikso' ? s.quality.score : s[k], band: k === 'ikso' ? '' : s.bands[k] })).filter((x) => x.total != null);
   const dia = [...c.diary].reverse().filter((r) => r.anxiety != null).slice(-14).map((r) => ({ ts: r.ts, total: r.anxiety }));
-  const a = c.adherence;
+  const a = c.adherence, prof = c.patient.profile;
   const adh = !c.recommendation.has_active ? '<p class="muted">Терапия не назначена, приверженность не оценивается.</p>'
     : a.pct == null ? '<p class="muted">Нет данных дневника.</p>'
-    : `<div class="row"><span class="big">${a.pct}%</span><span class="muted">доз принято за 14 дней</span></div>
+    : `<p><span class="big">${a.pct}%</span> <span class="muted">доз за 14 дней</span></p>
        <div class="progress" aria-hidden="true"><i style="width:${a.pct}%;${a.pct < 70 ? 'background:var(--crit)' : ''}"></i></div>
        ${a.missed_streak >= 2 ? `<span class="badge ${a.missed_streak >= 3 ? 'crit' : 'warn'}">Пропусков подряд: ${a.missed_streak}</span>` : '<span class="muted small">Серий пропусков нет</span>'}`;
-  const ae = c.adverse_events.length ? `<ul class="list">${c.adverse_events.map((x) => `<li>${esc(x.name)} <span class="muted">× ${x.count}</span></li>`).join('')}</ul>` : '<p class="muted">Нежелательных явлений не отмечено.</p>';
-  const hist = c.sppvr.slice(0, 6).map((s) => `<tr><td>СППВР</td><td>${dShort(s.ts)}</td><td>PHQ-9 <b>${s.phq9 ?? '–'}</b> · ИКСО <b>${s.quality.score ?? '–'}</b></td><td>${esc(s.bands.phq9)}</td></tr>`).join('')
-    + ['gad7', 'phq9'].map((k) => c.scales[k].slice(0, 4).map((s) => `<tr><td>${SC[k].name}</td><td>${dShort(s.ts)}</td><td><b>${s.total}</b></td><td>${esc(s.band)}</td></tr>`).join('')).join('');
-  const rx = c.prescriptions.map((x) => `<li>${x.status === 'active' ? 'Принимает' : 'Отменён'} с ${dShort(x.started_ts)}${x.stopped_ts ? ' по ' + dShort(x.stopped_ts) : ''}</li>`).join('');
-  const graphs=[
-    ['Тревога по дневнику (0–10)',dia,10,[3,6]],
-    ['GAD-7 (тревога, 0–21)',series('gad7'),21,MARKS.gad7],
-    ['PHQ-9 (депрессия, 0–27)',series('phq9'),27,MARKS.phq9],
-    ['PHQ-9 из СППВР (0–27)',spS('phq9'),27,MARKS.phq9],
-    ['ИКСО · экспериментальный индикатор (0–100)',spS('ikso'),100,[50,75,90]]
-  ].filter(([,points])=>points.length).map(([title,points,max,marks])=>
-    `<div class="card">${lineChart({title,points,max,marks})}</div>`).join('');
-  el.innerHTML = `${graphs?`<div class="charts">${graphs}</div>`:'<p class="card">Пока нет записей для графиков.</p>'}
-    <div class="charts"><div class="card"><h2>Приверженность лечению</h2>${adh}</div>
-      <div class="card"><h2>Нежелательные явления (дневник)</h2>${ae}</div>
-      <div class="card"><h2>Профиль рисков</h2><div class="kv small"><b>СКФ</b><span>${c.patient.profile.egfr ?? '–'} мл/мин</span><b>Сопутствующее</b><span>${esc((c.patient.profile.conditions || []).join(', ') || 'нет')}</span>
-        <b>Другие препараты</b><span>${esc(c.patient.meds.map((m) => m.name).join(', ') || 'нет')}</span></div>${rx ? `<h3 style="margin-top:8px">Назначения</h3><ul class="list">${rx}</ul>` : ''}</div></div>
-    <div class="card"><h2>История измерений</h2><div class="table-scroll"><table class="small" style="width:100%;border-collapse:collapse"><tr class="muted"><td>Метод</td><td>Дата</td><td>Результат</td><td>Степень</td></tr>${hist||'<tr><td colspan="4">Пока нет измерений</td></tr>'}</table></div>
-      <div class="src">GAD-7: Spitzer R.L. et al., Arch Intern Med 2006. PHQ-9: Kroenke K. et al., J Gen Intern Med 2001. Ответы о тревоге представлены отдельно без расчёта HADS-A.</div></div>`;
+  const ae = c.adverse_events.length ? `<ul class="pairs">${c.adverse_events.map((x) => `<li><span>${esc(x.name)}</span><b>× ${x.count}</b></li>`).join('')}</ul>` : '<p class="muted">Не отмечено.</p>';
+  const rx = c.prescriptions.map((x) => `<li><span>${x.status === 'active' ? 'Принимает' : 'Отменён'}</span><b>с ${dShort(x.started_ts)}${x.stopped_ts ? ' по ' + dShort(x.stopped_ts) : ''}</b></li>`).join('');
+  const risks = `<ul class="pairs"><li><span>СКФ</span><b>${prof.egfr ?? '–'} мл/мин</b></li><li><span>Сопутствующее</span><b>${esc((prof.conditions || []).join(', ') || 'нет')}</b></li><li><span>Другие препараты</span><b>${esc(c.patient.meds.map((m) => m.name).join(', ') || 'нет')}</b></li>${rx}</ul>`;
+  const draw = (title, points, max, marks) => points.length ? [lineChart({ title, points, max, marks })] : [];
+  const worry = [...draw('По дневнику, 0–10', dia, 10, [3, 6]), ...draw('GAD-7, 0–21', series('gad7'), 21, MARKS.gad7)];
+  const mood = [...draw('PHQ-9, 0–27', series('phq9'), 27, MARKS.phq9), ...draw('PHQ-9 из опросника СППВР, 0–27', spS('phq9'), 27, MARKS.phq9)];
+  const ikso = spS('ikso');
+  const line = (name, ts, total, band) => ({ ts, html: `<tr><td data-l="Дата">${dShort(ts)}</td><td data-l="Метод">${name}</td><td data-l="Результат"><b>${total ?? '–'}</b></td><td data-l="Степень">${esc(band || '–')}</td></tr>` });
+  const hist = [...c.sppvr.slice(0, 6).map((s) => line('PHQ-9 в СППВР', s.ts, s.phq9, s.bands.phq9)), ...['gad7', 'phq9'].flatMap((k) => c.scales[k].slice(0, 4).map((s) => line(SC[k].name, s.ts, s.total, s.band)))].sort((x, y) => y.ts - x.ts).map((x) => x.html).join('');
+  el.innerHTML = `${panel('Тревога', worry, 'Выше значит тяжелее')}${panel('Депрессивные симптомы', mood, 'Выше значит тяжелее')}${worry.length || mood.length ? '' : '<p class="card">Пока нет записей для графиков.</p>'}
+    ${panel('Лечение', [`<h3>Приём препарата</h3>${adh}`, `<h3>Жалобы в дневнике</h3>${ae}`, `<h3>Профиль рисков</h3>${risks}`])}
+    <section class="panel"><header><h2>История измерений</h2><small>От новых к старым</small></header>${hist ? `<table class="grid-table keep"><thead><tr><th>Дата</th><th>Метод</th><th>Результат</th><th>Степень</th></tr></thead><tbody>${hist}</tbody></table>` : '<p class="muted in">Пока нет измерений.</p>'}
+      ${ikso.length ? `<details class="in"><summary>ИКСО · экспериментальный технический индикатор</summary>${lineChart({ title: 'ИКСО, 0–100', points: ikso, max: 100, marks: [50, 75, 90] })}</details>` : ''}
+      <p class="src in">GAD-7: Spitzer R.L. et al., Arch Intern Med 2006. PHQ-9: Kroenke K. et al., J Gen Intern Med 2001. Ответы о тревоге представлены отдельно без расчёта HADS-A.</p></section>`;
 }
 
 function drawChat() {
@@ -679,7 +681,7 @@ function drawChat() {
   }
   const c = D.card, el = $('#tabbody');
   const msgs = c.messages.map((m) => `<div class="msg ${m.system ? 'system' : m.from_role}">${esc(m.text)}<time>${m.system ? 'автоматически · ' : ''}${dTime(m.ts)}</time></div>`).join('');
-  el.innerHTML = `<div class="card case-chat"><h2>Сообщения</h2><div class="chat" id="chat">${msgs || '<p class="muted">Сообщений пока нет</p>'}</div>
+  el.innerHTML = `<div class="card case-chat chat-box"><header><h2>Переписка</h2><small>${esc(c.patient.name)}</small></header><div class="chat" id="chat">${msgs || '<p class="muted">Сообщений пока нет</p>'}</div>
     <form id="cf" class="row"><input type="text" class="grow" id="ct" placeholder="Сообщение пациенту" aria-label="Сообщение пациенту"><button class="btn primary">Отправить</button></form></div>`;
   const ch = $('#chat'); ch.scrollTop = ch.scrollHeight;
   $('#cf').onsubmit = async e=>{
@@ -698,11 +700,11 @@ const ACT = { prescription_confirmed: 'Назначение Авиандра п�
 function drawJournal() {
   const c = D.card, el = $('#tabbody');
   const rows = c.decisions.map((x) => `<tr><td class="nowrap">${dTime(x.ts)}</td><td>${esc(x.name || 'система')}</td><td><b>${esc(ACT[x.action] || x.action)}</b><div class="small muted">${esc(x.detail || '')}</div></td></tr>`).join('');
-  el.innerHTML = `<div class="card"><div class="sect-title"><h2>История клинических решений</h2></div>
-    <details class="more"><summary>Проверка журнала</summary><p class="small muted">Каждое решение хранит автора, время и версию справочников (КР, инструкция, правила): <b>${esc(c.config_version)}</b>. Журнал защищён цепочкой хэшей.</p>
+  el.innerHTML = `<section class="panel"><header><h2>История клинических решений</h2></header>
+    <details class="in"><summary>Проверка журнала</summary><p class="small muted">Каждое решение хранит автора, время и версию справочников (КР, инструкция, правила): <b>${esc(c.config_version)}</b>. Журнал защищён цепочкой хэшей.</p>
     <div class="row"><button class="btn" id="verify">Проверить целостность</button><span id="vres" class="small"></span></div></details>
-    <div class="table-scroll"><table class="small jt"><tr class="muted"><td>Время</td><td>Автор</td><td>Решение</td></tr>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
-    </div></div>`;
+    <div class="table-scroll jt-box"><table class="grid-table keep"><tr><th>Время</th><th>Автор</th><th>Решение</th></tr>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
+    </div></section>`;
   $('#verify').onclick = async () => {
     const r = await api('GET', '/api/doctor/audit/verify');
     $('#vres').innerHTML = r.data.ok ? `<span class="good">✓ цепочка не нарушена, записей: ${r.data.n}</span>` : `<span class="chk-crit">⚠ нарушение на записи ${r.data.broken_at}</span>`;
@@ -766,7 +768,7 @@ function mascotCard(h) {
 const gainBlock = (g) => (!P.home.safety && pilot.gaming() && P.gain > 0 && g ? `<div class="gain big" role="status">+${P.gain} искр ✦</div>${levelBar(g)}` : '');
 
 function pTop() {
-  return `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div><div class="read-actions"><button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${readingButton}${themeSwitch()}</div></div>`;
+  return `<div class="topbar">${wireHead}<div class="brand">${LOGO}<span>Клинический компас</span></div>${wireMid}<div class="read-actions"><button class="guide help-pill" aria-label="Как пользоваться">${helpIcon}<span class="guide-full">Как пользоваться</span></button>${readingButton}${themeSwitch()}</div></div>`;
 }
 function drawPatient() {
   if(P.lastView !== P.view || ['scale','sppvr'].includes(P.view)) window.scrollTo(0,0); P.lastView = P.view; P.drawnAt = Date.now();
@@ -851,7 +853,7 @@ function drawPHome() {
     ${!h.safety && h.pilot ? pilot.quick(h.pilot) : ''}
     ${h.safety ? '' : noticesHTML(h.notices)}${medsFold(h.regimen, P.medsOpen)}
     ${more ? `<details class="fold"><summary>${g.diary_today ? 'Дневник и опросы' : 'Другие опросы'}</summary><div class="fold-b">${more}</div></details>` : ''}
-    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="small muted" style="margin:0 0 8px">${esc(h.doctor.name)}, ${esc(h.doctor.specialty)}. Телефон ${esc(h.emergency.doctor_contact.phone)}, вымышленный. Пишите только вымышленные данные.</p>
+    <details class="fold" ${P.chatOpen ? 'open' : ''}><summary>Связь с врачом</summary><div class="fold-b"><p class="chat-who"><b>${esc(h.doctor.name)}</b><span>${esc(h.doctor.specialty)} · ${esc(h.emergency.doctor_contact.phone)}, номер вымышленный</span><small>Пишите только вымышленные данные</small></p>
       <div class="chat" id="chat">${msgs || '<p class="muted small">Здесь можно написать врачу</p>'}</div>
       <form id="cf" class="row"><input type="text" class="grow" id="ct" placeholder="Сообщение врачу" aria-label="Сообщение врачу"><button class="btn primary">Отправить</button></form></div></details>
     ${sos}

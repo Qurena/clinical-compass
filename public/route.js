@@ -184,7 +184,7 @@ export function journey(P,refresh){
   move(take('#record'),rails.history);
   rails.history.insertAdjacentHTML('afterbegin','<h3>Записи за день</h3>');
   move(take('#agenda'),rails.messages);move(take('.card:has(#appointment)'),rails.messages);
-  move(take('#benefit'),rails.profile);move(take('.foot'),rails.profile);
+  move(take('[data-page=profile]>.edit-cards'),rails.profile);move(take('#benefit'),rails.profile);
   rails.profile.insertAdjacentHTML('afterbegin','<h3>Мой кабинет</h3>');
  };
  root.arrange();
