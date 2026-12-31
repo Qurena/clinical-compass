@@ -151,11 +151,10 @@ body:has(.doc) .wire-bg>svg:not(.wire){opacity:.13}
 @media(max-width:1023px){#app .patient-cards{margin-top:26px}}
 
 /* ---- Сигнал врачу ---- */
-#app .pat .banner.signal{display:flex;gap:18px;align-items:flex-start;padding:20px;background:var(--surface);color:var(--ink);border:1.5px solid #b3261e!important;border-radius:22px;box-shadow:none;margin-bottom:18px}
-#app .pat .banner.signal.done{border-color:#1f7a4d!important}
+#app .pat .banner.signal{display:flex;gap:18px;align-items:flex-start;padding:20px;background:var(--surface);color:var(--ink);border:1px solid var(--edge)!important;border-radius:22px;box-shadow:none;margin-bottom:18px}
 .banner.signal h2{margin:0 0 4px;color:var(--ink)}.banner.signal p{margin:0;color:var(--ink)}
-.banner.signal strong{color:#a42919}
-.night #app .pat .banner.signal :is(h2,p,li){color:var(--ink)}.night .banner.signal strong{color:#ffa592}
+.banner.signal strong{display:block;padding:12px 14px;border-radius:14px;background:#fdecea;color:#a42919}
+.night #app .pat .banner.signal :is(h2,p,li){color:var(--ink)}.night .banner.signal strong{background:#ffa59222;color:#ffb8a8}
 .banner.signal>div:last-child{flex:1;min-width:0}
 #app .banner.signal .sheep.sm{width:76px}
 .signal-steps{display:flex;gap:0;list-style:none;margin:16px 0;padding:0;max-width:360px}
@@ -425,3 +424,5 @@ html.night #app .pat .banner.sos-ask .btn:not(.danger){background:transparent;bo
 html.night .chip-med{background:var(--surface);color:var(--ink);border-color:var(--line)}
 .chip-med button{color:var(--ink)}
 .banner.orange .ico{color:#8a4b00}
+#app .pat .banner.signal:not(.done) .signal-steps li.on:before{background:#b3261e;border-color:#b3261e}
+html.night #app .pat .banner.signal:not(.done) .signal-steps li.on:before{background:#ffa592;border-color:#ffa592}
