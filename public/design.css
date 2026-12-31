@@ -4,20 +4,22 @@ html.night body{--edge:color-mix(in srgb,var(--ink) 30%,var(--surface));--edge-s
 
 /* ---- Проволочный рисунок ---- */
 .wire-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.wire-bg>svg:not(.wire){position:absolute;bottom:26px;height:min(620px,68vh);stroke-width:1.5;color:var(--primary);opacity:.2}
+.wire-bg>svg:not(.wire){position:absolute;bottom:10px;height:min(620px,68vh);stroke-width:1.5;color:var(--primary);opacity:.2}
 .wire-left{left:-46px}.wire-right{right:-46px}
 body:has(.gate) .wire-bg>svg:not(.wire){color:#fff;opacity:.62}
 html.night body .wire-bg>svg:not(.wire){color:var(--primary);opacity:.2}
 body:has(.doc) .wire-bg>svg:not(.wire){opacity:.13}
 /* Шапка: заливка заканчивается ровно на проволоке, ниже сразу фон страницы */
-#app .topbar,#app .topbar:has(.read-actions),#app .topbar:has(.doctor-account){position:sticky;isolation:isolate;box-shadow:none;border:0;background:none!important;backdrop-filter:none;-webkit-backdrop-filter:none;padding-bottom:46px;pointer-events:none}
+#app .topbar,#app .topbar:has(.read-actions),#app .topbar:has(.doctor-account){position:sticky;isolation:isolate;box-shadow:none;border:0;background:none!important;backdrop-filter:none;-webkit-backdrop-filter:none;padding-bottom:24px;pointer-events:none}
 #app .topbar>*{pointer-events:auto}
-#app .topbar:before{content:'';position:absolute;inset:0 0 39px;background:var(--surface);z-index:-1}
+#app .topbar:before{content:'';position:absolute;inset:0 0 27px;background:var(--surface);z-index:-1}
 #app .topbar .wire,#app .topbar .wire-mid{pointer-events:none}
-.wire{position:absolute;left:0;bottom:0;width:100%;height:40px;z-index:-1;fill:none;stroke:var(--wire);stroke-width:1.3;overflow:hidden}
+.wire{position:absolute;left:0;bottom:0;width:100%;height:28px;z-index:-1;fill:none;stroke:var(--wire);stroke-width:1.3;overflow:hidden}
 .wire-fill{fill:var(--surface);stroke:none}.wire-line{stroke-width:1.8;stroke:var(--wire-line)}
 .wire .bead{fill:var(--surface);stroke:var(--wire-line);stroke-width:1.4}
-.wire-ground{height:54px;z-index:0}
+.wire-ground{position:fixed;inset:auto 0 0;height:22px;z-index:4;pointer-events:none;overflow:hidden}
+.wire-ground .wire{z-index:0;bottom:-6px}
+@media(min-width:1024px){#app .topbar:is(:has(.read-actions),:has(.doctor-account)){padding-top:8px}}
 @media(max-width:1023px){.wire-ground{display:none}#app .doc{padding-bottom:32px!important}}body:has(.gate) .wire-ground{display:none}
 .library>section>p:first-child{margin-top:0}.p-alert .badge{justify-self:start}
 .wire-mid{flex:1;min-width:0;height:46px;color:var(--wire);stroke-width:1.3;-webkit-mask:linear-gradient(90deg,transparent,#000 40px calc(100% - 40px),transparent);mask:linear-gradient(90deg,transparent,#000 40px calc(100% - 40px),transparent)}
@@ -289,7 +291,7 @@ html #app .graph .chart text.v{font-size:11px;font-weight:700;fill:var(--ink)}
 #app .pat.calm details.fold>.fold-b{padding:16px 18px 18px}
 #app .pat #appearance>summary{padding:18px 44px 18px 18px!important;line-height:1.25}
 #app .pat.calm>[data-rail] .card{border:0;padding:0}
-#app .doc{padding-bottom:96px}
+#app .doc{padding-bottom:52px}
 #app .chip:not(.on){border:1px solid var(--edge-strong);box-shadow:none}
 #app .pat.calm [data-page=messages]>.card{padding:16px 18px}
 #app .ux-action.fresh{border:1.5px solid color-mix(in srgb,var(--primary) 55%,transparent)!important;margin:0 0 14px}
@@ -316,8 +318,8 @@ html #app .graph .chart text.v{font-size:11px;font-weight:700;fill:var(--ink)}
  #app .patient-cards{margin-top:14px}
 }
 @media(min-width:1024px){
- #app .pat.calm:has(.route-nav){column-gap:24px;padding-block:18px 96px}
- #app .pat.calm>.route-nav{padding:8px;background:var(--surface);border-radius:var(--radius);top:112px}
+ #app .pat.calm:has(.route-nav){column-gap:24px;padding-block:14px 52px}
+ #app .pat.calm>.route-nav{padding:8px;background:var(--surface);border-radius:var(--radius);top:88px}
  #app .pat.calm>.route-nav:after,#app .pat.calm>[data-rail]:before{display:none}
  #app .pat.calm>.route-nav button{min-height:56px;padding:10px 14px;border-radius:14px}
  #app .route-nav button+button:before{left:14px;right:14px;top:0;background:var(--edge)}
@@ -331,7 +333,7 @@ html #app .graph .chart text.v{font-size:11px;font-weight:700;fill:var(--ink)}
  #app .pat.calm>[data-rail]>:last-child{margin-bottom:0}
  #app .day-heading{margin:4px 0 16px}
  #app .doc .plist:after{display:none}
- #app .doc #patients{padding:14px;background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);top:108px;max-height:calc(100dvh - 122px)}
+ #app .doc #patients{padding:14px;background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);top:88px;max-height:calc(100dvh - 122px)}
 }
 #app .doc #library{width:100%}
 
@@ -384,4 +386,11 @@ html.night{background-color:#10141d}
 #app .pat #appearance>summary::after{position:static;line-height:inherit}
 #app .pat #appearance>summary #palette-name{margin-left:-6px}
 #app .doc .plist .newmsg{order:3}
-@media(min-width:1024px){#app .doc #patients{max-height:calc(100dvh - 176px)}}
+@media(min-width:1024px){#app .doc #patients{max-height:calc(100dvh - 124px)}}
+
+/* Телефоны в карточке и запись созвона */
+.contacts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;font-size:14px}
+.contacts b{font-variant-numeric:tabular-nums;font-weight:600}
+.call-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:10px}
+.call-form label{display:grid;gap:4px}.call-form :is(input,select){min-height:44px}.call-form #call-min{width:88px}.call-form .grow{flex:1 1 220px}
+#app .pat .my-contacts{padding:16px 18px;margin:0 0 14px}#app .pat .my-contacts:before{display:none}#app .pat .my-contacts h3{margin:0 0 10px}.my-contacts b .nowrap,.contacts .nowrap{color:inherit}

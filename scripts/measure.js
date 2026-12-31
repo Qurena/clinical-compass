@@ -3,7 +3,7 @@
 // Запуск: npm run measure
 import { createApp } from '../server.js';
 
-const { server, svc } = createApp(':memory:');
+const { server, svc } = createApp(':memory:', { history: false });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 

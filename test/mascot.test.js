@@ -52,7 +52,7 @@ test('овечка: спрайты поз и index.json согласованы �
   }
 });
 
-const {server} = createApp(':memory:'); await new Promise((resolve) => server.listen(0, resolve));
+const {server} = createApp(':memory:', { history: false }); await new Promise((resolve) => server.listen(0, resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
 test('овечка: сервер отдаёт WebP, PNG, JS и CSS с корректными типами', async () => {

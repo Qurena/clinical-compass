@@ -17,17 +17,17 @@ const bud=(x,y)=>`<circle cx="${x}" cy="${y}" r="2.4"/>`;
 
 // Шапка обрезана по проволоке: одна и та же кривая и граница заливки, и сама линия, поэтому за неё ничего не вылезает.
 // Рисунок зеркальный относительно середины, слева и справа одинаковый.
-const edge=x=>24+6.5*Math.cos(x/180*Math.PI)+1.5*Math.cos(x/97*Math.PI);
+const edge=x=>18+4.5*Math.cos(x/180*Math.PI)+Math.cos(x/97*Math.PI);
 const reach=2100,line=Array.from({length:reach/6+1},(_,i)=>{const x=-reach+i*12;return x+' '+f(edge(x))}).join('L');
 const ring=(x,y,r,cls='bead')=>`<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="${r}"/>`;
 const both=(x,draw)=>x?draw(x)+draw(-x):draw(0);
 let garland='',beads='';
 for(let n=0;n*180<reach;n++)garland+=both(n*180,x=>{
- const y=edge(x),big=n%4===0?p(flower(x,y-12,11.5,5,.31))+bud(x,y-12):n%4===2?p(flower(x,y-11,10.5,6,0))+bud(x,y-11):n%4===1?p(star(x,y+11,7)):p(heart(x,y+9,5.5));
- const dots=[30,60,90,120,150].map((d,i)=>{const at=x+(x<0?-d:d),dot=q=>ring(q,edge(q),i===2?4:2.2);return dot(at)+(x?'':dot(-at))}).join('');
+ const y=edge(x),big=n%4===0?p(flower(x,y-9.5,9,5,.31))+bud(x,y-9.5):n%4===2?p(flower(x,y-9,8.5,6,0))+bud(x,y-9):n%4===1?p(star(x,y+8,5.5)):p(heart(x,y+7,4.2));
+ const dots=[30,60,90,120,150].map((d,i)=>{const at=x+(x<0?-d:d),dot=q=>ring(q,edge(q),i===2?3.4:2);return dot(at)+(x?'':dot(-at))}).join('');
  beads+=dots;
  const rise=(d,up,r)=>{const at=x+(x<0?-d:d),o=q=>ring(q,edge(q)-up,r,'ring');return o(at)+(x?'':o(-at))};
- return big+dots+rise(44,10,3)+rise(136,9,2.4);
+ return big+dots+rise(44,7,2.4)+rise(136,7,2);
 });
 export const wireHead='<svg class="wire" aria-hidden="true" focusable="false" stroke-linecap="round" stroke-linejoin="round"><svg x="50%" overflow="visible"><g>'
  +`<path class="wire-fill" d="M${-reach} -2L${line}L${reach} -2Z"/><path class="wire-line" d="M${line}"/>${garland}</g></svg></svg>`;
@@ -44,6 +44,9 @@ const left=plant(92,250,370,74,5,.2)+plant(212,410,210,44,6,0)+p(star(210,250,17
 const right=plant(250,170,430,82,6,.1)+plant(112,370,230,50,5,.4)+p(heart(120,240,17))+p(star(172,70,20))+p(star(320,330,12))+p(star(56,300,9));
 const bg=document.createElement('div');
 bg.className='wire-bg';bg.setAttribute('aria-hidden','true');
-bg.innerHTML=svg('wire-left','0 0 330 620',left)+svg('wire-right','0 0 360 620',right)
- +`<svg class="wire wire-ground" aria-hidden="true"><svg x="50%" overflow="visible"><g transform="translate(0 54) scale(1 -1)"><path class="wire-fill" d="M${-reach} -9L${line}L${reach} -9Z"/><path class="wire-line" d="M${line}"/>${beads}</g></svg></svg>`;
-document.body.prepend(bg);
+bg.innerHTML=svg('wire-left','0 0 330 620',left)+svg('wire-right','0 0 360 620',right);
+// Нижняя линия лежит поверх страницы: карточки при прокрутке уходят под неё, как под шапку.
+const ground=document.createElement('div');
+ground.className='wire-ground';ground.setAttribute('aria-hidden','true');
+ground.innerHTML=`<svg class="wire"><svg x="50%" overflow="visible"><g transform="translate(0 28) scale(1 -1)"><path class="wire-fill" d="M${-reach} -9L${line}L${reach} -9Z"/><path class="wire-line" d="M${line}"/>${beads}</g></svg></svg>`;
+document.body.prepend(bg,ground);

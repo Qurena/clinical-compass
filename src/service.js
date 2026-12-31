@@ -9,6 +9,7 @@ import { analyze, aviandrAdvice } from './protocol.js';
 
 import { gameOf } from './game.js';
 import { makeRegimen } from './regimen.js';
+import { makeCalls } from './history.js';
 import { identify } from './medpairs.js';
 import { day, offset } from '../public/card-template.js';
 const DAY = 86400000;
@@ -24,7 +25,7 @@ export function configHashes() {
   return out;
 }
 
-const DECISION_ACTIONS = ['prescription_confirmed', 'prescription_stopped', 'referral_confirmed', 'referral_dismissed', 'protocol_recorded', 'exam_saved', 'med_added', 'med_removed', 'visit_closed', 'alert_ack', 'advice_confirmed', 'advice_dismissed', 'advice_changed'];
+const DECISION_ACTIONS = ['prescription_confirmed', 'prescription_stopped', 'referral_confirmed', 'referral_dismissed', 'protocol_recorded', 'exam_saved', 'med_added', 'med_removed', 'visit_closed', 'alert_ack', 'advice_confirmed', 'advice_dismissed', 'advice_changed', 'call_recorded'];
 
 export function makeService(db) {
   const bus = new EventEmitter();
@@ -34,15 +35,17 @@ export function makeService(db) {
   const timings = { recommendation: [], alert_delivery: [], scale_submit: [], sppvr_fill: [] };
   const rec = (k, v) => { timings[k].push(v); if (timings[k].length > 500) timings[k].shift(); };
   const regimen = makeRegimen(db);
+  makeCalls(db);
   db.exec(`CREATE TABLE IF NOT EXISTS alert_settings (doctor_id INTEGER NOT NULL REFERENCES users(id), rule_id TEXT NOT NULL, enabled INTEGER NOT NULL, days INTEGER NOT NULL, PRIMARY KEY (doctor_id, rule_id));
     CREATE TABLE IF NOT EXISTS brief(pid INTEGER,d INTEGER,answer TEXT,note TEXT,PRIMARY KEY(pid,d));`);
   const starts = new Map(); // pid -> время начала заполнения СППВР (серверное)
 
   const patientRow = (pid) => db.prepare('SELECT p.*, u.name, u.login FROM patients p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?').get(pid);
 
-  function bootstrapAlerts() {
+  function bootstrapAlerts(prepare = null) {
     audit(db, null, 'config_loaded', 'system', JSON.stringify({ version: configVersion, ...hashes }));
     regimen.init();
+    if (prepare) prepare();
     checkDiaryGaps();
     const ids = db.prepare('SELECT user_id FROM patients').all().map((r) => r.user_id);
     for (const pid of ids) {
@@ -300,7 +303,7 @@ export function makeService(db) {
     const adverse = {};
     for (const r of diary) for (const e of r.side_effects) adverse[e] = (adverse[e] || 0) + 1;
     const alerts = db.prepare('SELECT a.*, u.name AS ack_name FROM alerts a LEFT JOIN users u ON u.id=a.ack_by WHERE a.patient_id=? ORDER BY a.created_ts DESC LIMIT 30').all(pid);
-    const decisions = db.prepare(`SELECT a.ts, a.action, a.detail, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.action IN (${DECISION_ACTIONS.map(() => '?').join(',')}) ORDER BY a.id DESC LIMIT 40`).all(`patient:${pid}`, ...DECISION_ACTIONS);
+    const decisions = db.prepare(`SELECT a.ts, a.action, a.detail, u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.action IN (${DECISION_ACTIONS.map(() => '?').join(',')}) ORDER BY a.ts DESC, a.id DESC LIMIT 40`).all(`patient:${pid}`, ...DECISION_ACTIONS);
     const card = {
       patient: { id: pid, name: p.name, source: p.source, profile, meds },
       scales, sppvr: sppvrList.slice(0, 12), analysis: an, clinical: sppvrList[0] && sppvrList[0].clinical ? { raw: sppvrList[0].clinical, derived: sppvrList[0].cd, ts: sppvrList[0].ts } : null,
@@ -318,6 +321,7 @@ export function makeService(db) {
       referral: { ...ref, record: decided || null },
       alerts, decisions, protocols: db.prepare('SELECT pr.*, u.name FROM protocols pr JOIN users u ON u.id=pr.doctor_id WHERE pr.patient_id=? ORDER BY pr.ts DESC').all(pid).map((r) => ({ ...r, criteria: j(r.criteria) })),
       visits: db.prepare('SELECT v.*, u.name FROM visits v JOIN users u ON u.id=v.doctor_id WHERE v.patient_id=? ORDER BY v.ts DESC LIMIT 10').all(pid),
+      calls: db.prepare('SELECT c.*, u.name FROM calls c JOIN users u ON u.id=c.doctor_id WHERE c.patient_id=? ORDER BY c.ts DESC LIMIT 20').all(pid),
       messages: db.prepare('SELECT * FROM messages WHERE patient_id=? ORDER BY ts ASC').all(pid),
       config_version: configVersion
     };
@@ -469,6 +473,15 @@ export function makeService(db) {
   function closeVisit(pid, doctorId, note) {
     db.prepare('INSERT INTO visits(patient_id,doctor_id,ts,note) VALUES (?,?,?,?)').run(pid, doctorId, Date.now(), note ? String(note).slice(0, 1000) : null);
     audit(db, doctorId, 'visit_closed', `patient:${pid}`, note || null);
+    return { ok: true };
+  }
+
+  // Звонок не закрывает приём: сводка «Что изменилось» продолжает считаться от последнего приёма
+  function recordCall(pid, doctorId, b = {}) {
+    const minutes = Number(b.minutes), note = String(b.note || '').trim().slice(0, 1000);
+    if (!note || !Number.isInteger(minutes) || minutes < 1 || minutes > 240 || !['doctor', 'patient', 'contact'].includes(b.who)) return { error: 'bad_call' };
+    db.prepare('INSERT INTO calls(patient_id,doctor_id,ts,minutes,who,note) VALUES (?,?,?,?,?,?)').run(pid, doctorId, Date.now(), minutes, b.who, note);
+    audit(db, doctorId, 'call_recorded', `patient:${pid}`, `${minutes} мин; ${note}`);
     return { ok: true };
   }
 
@@ -791,6 +804,8 @@ export function makeService(db) {
     return {
       name: p.name,
       sex: (j(p.profile) || {}).sex || null,
+      contacts: j(p.profile).phone ? { phone: j(p.profile).phone, close: j(p.profile).contact || null } : null,
+      next_visit: j(p.profile).next_visit || null,
       doctor,
       regimen: reg,
       notices: red.length ? [] : noticesOf(pid, reg, scales),
@@ -846,7 +861,7 @@ export function makeService(db) {
     };
   }
 
-  return { recordAdvice, patientRegimen, periodExtras, alertSettings, saveAlertSettings, checkDiaryGaps, closeDiaryGap, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit,
+  return { recordAdvice, patientRegimen, periodExtras, alertSettings, saveAlertSettings, checkDiaryGaps, closeDiaryGap, bootstrapAlerts, bus, patientRow, buildCard, listForDoctor, confirmPrescription, stopPrescription, decideReferral, recordProtocol, saveExam, addMed, removeMed, closeVisit, recordCall,
     submitScale, sppvrStart, submitEarlySafety, submitSppvr, submitClinical, addPatientMeds, submitDiary, sos, postMessage, patientHome, ackAlert, markRead, checkEscalation, metrics, raiseAlerts, openAlerts, activeRx, scalesOf, sppvrOf, diaryOf, analysisOf, configVersion };
 }
 

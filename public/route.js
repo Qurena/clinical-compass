@@ -106,7 +106,7 @@ export function journey(P,refresh){
  const today=x.end,profile=P.me.id;
  const full=new Map((h.records||h.diary).map(r=>[day(r.ts),r])),brief=new Map(x.short.map(r=>[r.d,r]));
  const rows=[...full.values()].sort((a,b)=>a.ts-b.ts);
- const key='appt-'+profile,appt=parseDate(get(key)),hasDate=Number.isFinite(appt)&&appt>=today;
+ const key='appt-'+profile,appt=parseDate(get(key)||h.next_visit||''),hasDate=Number.isFinite(appt)&&appt>=today;
  const last=Math.max(0,...h.messages.filter(m=>m.from_role==='doctor'&&!m.system).map(m=>m.ts));
  const unread=last>Number(get('seenDoctor-'+profile,0));
  const mode=get('density','standard');
@@ -142,7 +142,7 @@ export function journey(P,refresh){
  chat.querySelector('summary').textContent='Переписка';
  chat.querySelector('#cf').insertAdjacentHTML('beforebegin','<div class="chips"><button class="chip" data-template="Хочу обсудить самочувствие. ">Самочувствие</button><button class="chip" data-template="У меня вопрос о плане лечения. ">План лечения</button></div>');
  settings.innerHTML='<h2>Профиль</h2>'+stylePanel();
- add(settings,take('#prefs'),take('#benefit'),take('.foot'));
+ add(settings,take('#prefs'),take('#benefit'),take('#my-contacts'),take('.foot'));
  if($('#benefit'))$('#benefit').hidden=get('perk')==='hide';
  $('#show-perk').onchange=e=>{set('perk',e.target.checked?'show':'hide');if($('#benefit'))$('#benefit').hidden=!e.target.checked};
  $('#appointment').onchange=e=>{if(e.target.validity.valid){set(key,e.target.value);refresh()}};
@@ -156,7 +156,7 @@ export function journey(P,refresh){
   history.querySelectorAll('[data-day]').forEach(b=>b.classList.toggle('current',+b.dataset.day===d));
  };
  const graph=()=>{$('#graph').innerHTML=plot(rows,$('#graph-key').value,today,+$('#graph-n').value)};
- $('#graph-key').onchange=$('#graph-n').onchange=graph;graph();showDay(P.selectedDay??today);
+ $('#graph-key').onchange=$('#graph-n').onchange=graph;graph();showDay(P.selectedDay??(!brief.has(today)&&!rows.some(r=>day(r.ts)===today)&&rows.length?day(rows.at(-1).ts):today));
 
  const cards=patientWidgets({home,settings,profile,mode,calendarUI,rows,plot,today,appointment:hasDate?date(appt):'Дата пока не указана',agenda:x.agenda.length,lastDate:rows.length?miniDate(day(rows.at(-1).ts)):'',safe:h.safety});
  const rails={},moved=[];

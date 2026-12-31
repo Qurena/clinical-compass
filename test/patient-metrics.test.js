@@ -31,7 +31,7 @@ test('экран безопасности: нет метрик при alert, C7 
   assert.equal(shouldShowMetrics(null, null), false);
 });
 test('данные графиков берутся из ответов, неполные суммы не показываются', async () => {
-  const {server, db} = createApp(':memory:'); await new Promise((r) => server.listen(0, r));
+  const {server, db} = createApp(':memory:', { history: false }); await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const login = await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({login:'anna',password:'demo'})});
@@ -51,7 +51,7 @@ test('данные графиков берутся из ответов, непо
   } finally { server.closeAllConnections(); await new Promise(r=>server.close(r)); db.close(); }
 });
 test('CT12: свой врач видит обновление, чужой не видит карточку и не получает SSE', async () => {
-  const {server, db} = createApp(':memory:');
+  const {server, db} = createApp(':memory:', { history: false });
   const pw=hashPassword('demo');
   db.prepare("INSERT INTO users(role,login,name,specialty,salt,hash) VALUES ('doctor',?,?,?,?,?)").run('doctor2','Тестовый врач','врач',pw.salt,pw.hash);
   await new Promise(r=>server.listen(0,r)); const base=`http://127.0.0.1:${server.address().port}`;

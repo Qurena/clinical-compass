@@ -30,7 +30,7 @@ test('сессия демо: время сигнала сравнивается 
 });
 
 test('повтор непринятого красного сигнала доходит до врача без второй записи', () => {
-  const { server, db, svc } = createApp(':memory:');
+  const { server, db, svc } = createApp(':memory:', { history: false });
   assert.ok(db && svc, 'createApp отдаёт db и svc');
   const pid = db.prepare("SELECT id FROM users WHERE login='anna'").get().id;
   const doctor = svc.patientRow(pid).doctor_id;

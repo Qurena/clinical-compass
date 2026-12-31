@@ -4,7 +4,7 @@ import { createApp } from '../server.js';
 import { DDI, DRUG_NAMES, medClasses, checkDrug } from '../src/engine.js';
 import { recognizeMeds, NAME_INDEX, within1 } from '../src/medrecognize.js';
 
-const { server } = createApp(':memory:');
+const { server } = createApp(':memory:', { history: false });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());

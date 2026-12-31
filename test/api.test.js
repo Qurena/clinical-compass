@@ -6,7 +6,7 @@ import { verifyAudit } from '../src/db.js';
 process.env.LOGIN_LIMIT = '1000';
 
 // Интеграционные тесты: роли, связь врач–пациент, три клинических случая, алерты трёх цветов, блокировки, журнал.
-const { server, svc, db } = createApp(':memory:');
+const { server, svc, db } = createApp(':memory:', { history: false });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());

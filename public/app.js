@@ -115,7 +115,7 @@ function renderLogin(msg) {
     <div class="gate-roles"><h2>Выберите роль</h2>
     <p class="gate-note">Используйте вымышленные данные. Записи видны всем участникам демо.</p>
     ${profile('doctor','Врач-психиатр','И. С. Лебедева · подготовка к приёму')}
-    ${profile('anna','Пациент','Анна Соколова · первое заполнение')}
+    ${profile('anna','Пациент','Анна Соколова · повторный приём')}
     <details><summary>Другие пациенты</summary>
     ${profile('maria','Мария Кузнецова','Повторный приём')}
     ${profile('sergey','Сергей Новиков','Несколько лекарств и БАДы')}
@@ -320,8 +320,9 @@ function drawCard() {
     .map(([k, t]) => `<button class="tab ${D.tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${D.tab===k}">${t}${k==='chat' && unread && D.tab!=='chat' ? ' · новое' : ''}</button>`).join('');
   const dx = p.profile.dx;
   main.innerHTML = `<a class="return-list" href="#patients">↑ Все пациенты</a><div class="card"><div class="row spread"><div><h1 style="font-size:21px">${esc(p.name)}</h1>
-      <div class="muted">${p.profile.age} лет · ${esc(p.profile.sex)} · ${dx ? `${esc(dx.code)} ${esc(dx.name)} (установлен)` : 'диагноз не установлен, первичная оценка'}</div>
-      ${p.source?`<div class="small muted">${esc(p.source)}</div>`:''}</div>
+      <div class="muted">${p.profile.age} лет · ${esc(p.profile.sex)} · ${dx ? `${esc(dx.code)} ${esc(dx.name)} (установлен)` : (c.visits.length>1?'диагноз уточняется':'диагноз не установлен, первичная оценка')}</div>
+      ${p.source?`<div class="small muted">${esc(p.source)}</div>`:''}
+      ${p.profile.phone?`<div class="contacts"><span>Телефон <b>${esc(p.profile.phone)}</b></span>${p.profile.contact?`<span>Близкий <b>${esc(p.profile.contact).replace(/\+7.*$/, (n) => `<span class="nowrap">${n}</span>`)}</b></span>`:''}</div>`:''}</div>
       ${c.recommendation.has_active ? '<span class="badge none">на терапии Авиандром</span>' : '<span class="muted small">Авиандр не назначен</span>'}</div>
       <p class="small" style="margin:8px 0 0"><b>Жалобы:</b> ${esc(p.profile.complaint)}</p></div>
     <div class="tabs">${tabs}</div><div id="tabbody"></div>`;
@@ -535,7 +536,7 @@ function drugBlock() {
 function drawOverview() {
   const c = D.card, el = $('#tabbody');
   const visit = `<div class="card finish-visit"><h2>Итог приёма</h2><div class="row"><input type="text" id="vnote" class="grow" placeholder="Что решили на приёме (необязательно)" aria-label="Итог приёма"><button class="btn" id="vclose">Сохранить и завершить</button></div>
-    <p class="small muted" style="margin:6px 0 0">${c.visits.length ? 'Последний приём: ' + dTime(c.visits[0].ts) + ' · ' + esc(c.visits[0].name) + (c.visits[0].note ? ' · ' + esc(c.visits[0].note) : '') : 'Приёмов в истории пока нет'}. Следующая сводка изменений будет считаться от этой отметки.</p></div>`;
+    <p class="small muted" style="margin:6px 0 0">${c.visits.length ? 'Последний приём: ' + dTime(c.visits[0].ts) + ' · ' + esc(c.visits[0].name) + (c.visits[0].note ? ' · ' + esc(c.visits[0].note.replace(/\.$/, '')) : '') : 'Приёмов в истории пока нет'}. Следующая сводка изменений будет считаться от этой отметки.</p></div>`;
   const urgent = ['urgent','mandatory'].includes(c.referral.level);
   const drug=c.recommendation.drug;
   const checkTreatment=c.recommendation.prescribe_blocked || ['red','orange'].includes(drug.ddi_level) || drug.unknown_meds.length || drug.gaps?.length || drug.contraindications.length || drug.cautions.length;
@@ -696,15 +697,47 @@ function drawChat() {
   };
 }
 
-const ACT = { prescription_confirmed: 'Назначение Авиандра подтверждено', prescription_stopped: 'Терапия отменена', referral_confirmed: 'Маршрут подтверждён', referral_dismissed: 'Маршрут отклонён', protocol_recorded: 'Оценка показаний к госпитализации', exam_saved: 'Осмотр: отметки сохранены', med_added: 'Препарат внесён в список', med_removed: 'Препарат удалён из списка', visit_closed: 'Приём завершён', alert_ack: 'Алерт принят', alert_action: 'По алерту выполнено действие', advice_confirmed: 'Рекомендация по Авиандру принята', advice_dismissed: 'Рекомендация по Авиандру отклонена', advice_changed: 'Рекомендация по Авиандру изменена' };
+const ACT = { prescription_confirmed: 'Назначение Авиандра подтверждено', prescription_stopped: 'Терапия отменена', referral_confirmed: 'Маршрут подтверждён', referral_dismissed: 'Маршрут отклонён', protocol_recorded: 'Оценка показаний к госпитализации', exam_saved: 'Осмотр: отметки сохранены', med_added: 'Препарат внесён в список', med_removed: 'Препарат удалён из списка', visit_closed: 'Приём завершён', alert_ack: 'Алерт принят', alert_action: 'По алерту выполнено действие', advice_confirmed: 'Рекомендация по Авиандру принята', advice_dismissed: 'Рекомендация по Авиандру отклонена', call_recorded: 'Созвон записан', advice_changed: 'Рекомендация по Авиандру изменена' };
+// Подробности решения словами: в журнале они хранятся в служебном виде
+const EXAM = { meds_reconciled: ['список лекарств сверён', 'список лекарств не сверён'], bar_excluded: ['биполярность исключена очно', ''], psychotic: ['есть психотические симптомы', 'психотических симптомов нет'], somatoform: ['выраженная соматоформная коморбидность', ''], arrhythmia: ['тяжёлая аритмия', ''] };
+function decisionText({ action, detail }) {
+  const t = String(detail || '');
+  if (action === 'exam_saved' || action.startsWith('advice_')) {
+    try {
+      const o = JSON.parse(t);
+      if (action !== 'exam_saved') return o.reason || '';
+      const s = Object.keys(EXAM).filter((k) => k in o).map((k) => EXAM[k][o[k] ? 0 : 1]).filter(Boolean).concat(o.tsh != null ? 'ТТГ ' + String(o.tsh).replace('.', ',') + ' мЕд/л' : []).join(', ');
+      return s && s[0].toUpperCase() + s.slice(1);
+    } catch { return t; }
+  }
+  if (action === 'alert_ack') return t.replace(/^alert:\d+( \/ )?/, '');
+  if (action === 'prescription_stopped') return t.replace(/^rx:\d+$/, '');
+  return t;
+}
+const CALLER = { doctor: 'Звонок врача', patient: 'Звонок пациента', contact: 'Звонок близкого' };
+function contactsPanel(c) {
+  const rows = [...c.visits.map((v) => ({ ts: v.ts, kind: 'Приём', note: v.note })), ...c.calls.map((x) => ({ ts: x.ts, kind: CALLER[x.who] + (x.minutes ? ', ' + x.minutes + ' мин' : ''), note: x.note }))].sort((a, b) => b.ts - a.ts);
+  return `<section class="panel"><header><h2>Приёмы и созвоны</h2><small>${c.patient.profile.phone ? esc(c.patient.profile.phone) : 'От новых к старым'}</small></header>
+    <details class="in"><summary>Записать созвон</summary><form id="callf" class="call-form"><label class="small" for="call-who">Кто звонил<select id="call-who"><option value="doctor">Врач</option><option value="patient">Пациент</option><option value="contact">Близкий человек</option></select></label>
+      <label class="small" for="call-min">Минут<input type="number" id="call-min" min="1" max="240" value="10" required></label>
+      <label class="small grow" for="call-note">О чём говорили<input type="text" id="call-note" maxlength="1000" required></label><button class="btn primary">Сохранить</button></form></details>
+    <div class="table-scroll jt-box"><table class="grid-table"><thead><tr><th>Время</th><th>Что было</th><th>Итог</th></tr></thead>${rows.map((r) => `<tr><td class="nowrap" data-l="Время">${dTime(r.ts)}</td><td data-l="Что было">${esc(r.kind)}</td><td data-l="Итог">${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Приёмов и звонков пока нет</td></tr>'}</table></div></section>`;
+}
 function drawJournal() {
   const c = D.card, el = $('#tabbody');
-  const rows = c.decisions.map((x) => `<tr><td class="nowrap">${dTime(x.ts)}</td><td>${esc(x.name || 'система')}</td><td><b>${esc(ACT[x.action] || x.action)}</b><div class="small muted">${esc(x.detail || '')}</div></td></tr>`).join('');
-  el.innerHTML = `<section class="panel"><header><h2>История клинических решений</h2></header>
+  const rows = c.decisions.map((x) => `<tr><td class="nowrap" data-l="Время">${dTime(x.ts)}</td><td data-l="Автор">${esc(x.name || 'система')}</td><td data-l="Решение"><b>${esc(ACT[x.action] || x.action)}</b><div class="small muted">${esc(decisionText(x))}</div></td></tr>`).join('');
+  el.innerHTML = contactsPanel(c) + `<section class="panel"><header><h2>История клинических решений</h2></header>
     <details class="in"><summary>Проверка журнала</summary><p class="small muted">Каждое решение хранит автора, время и версию справочников (КР, инструкция, правила): <b>${esc(c.config_version)}</b>. Журнал защищён цепочкой хэшей.</p>
     <div class="row"><button class="btn" id="verify">Проверить целостность</button><span id="vres" class="small"></span></div></details>
-    <div class="table-scroll jt-box"><table class="grid-table keep"><tr><th>Время</th><th>Автор</th><th>Решение</th></tr>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
+    <div class="table-scroll jt-box"><table class="grid-table"><thead><tr><th>Время</th><th>Автор</th><th>Решение</th></tr></thead>${rows || '<tr><td colspan="3" class="muted">Решений пока нет</td></tr>'}</table>
     </div></section>`;
+  $('#callf').onsubmit = async (e) => {
+    e.preventDefault();
+    const pid = cId(), b = { who: $('#call-who').value, minutes: Number($('#call-min').value), note: $('#call-note').value.trim() };
+    const r = await api('POST', `/api/doctor/patients/${pid}/call`, b);
+    if (!r.ok) return toast('Созвон не сохранён. Заполните минуты и итог разговора.', 'info');
+    if (pid === D.sel) { await loadCard(); drawCard(); toast('Созвон записан', 'info'); }
+  };
   $('#verify').onclick = async () => {
     const r = await api('GET', '/api/doctor/audit/verify');
     $('#vres').innerHTML = r.data.ok ? `<span class="good">✓ цепочка не нарушена, записей: ${r.data.n}</span>` : `<span class="chk-crit">⚠ нарушение на записи ${r.data.broken_at}</span>`;
@@ -859,6 +892,7 @@ function drawPHome() {
     ${sos}
     ${h.pilot ? pilot.panels(h.pilot,h.safety) : ''}
     ${th}${dyn}
+    ${h.contacts ? `<section class="card my-contacts" id="my-contacts"><h3>Контакты в карте</h3><ul class="pairs"><li><span>Ваш телефон</span><b>${esc(h.contacts.phone)}</b></li>${h.contacts.close ? `<li><span>Близкий человек</span><b>${esc(h.contacts.close).replace(/\+7.*$/, (n) => `<span class="nowrap">${n}</span>`)}</b></li>` : ''}</ul></section>` : ''}
     <p class="foot"><button class="linkbtn quit" id="lo">Выйти</button></p></div>`;
   P.refreshHome=drawPHome;
   journey(P,drawPHome);

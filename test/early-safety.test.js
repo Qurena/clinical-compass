@@ -13,7 +13,7 @@ test('демо-ответы о тревоге не активируют поро
 });
 
 test('пункт 9: частичный ответ сохраняется, сигнал виден врачу, повтор не создаёт дубликат', async () => {
-  const { server, db } = createApp(':memory:');
+  const { server, db } = createApp(':memory:', { history: false });
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const login = async (name) => {

@@ -133,7 +133,7 @@ test('ГТР на терапии: этап определяется по GAD-7',
 });
 test('демо-случай Марии: этап в карточке согласован с маршрутом «нет ответа»', async () => {
   const { createApp } = await import('../server.js');
-  const { db, server, svc } = createApp(':memory:');
+  const { db, server, svc } = createApp(':memory:', { history: false });
   try {
     const { id } = db.prepare("SELECT id FROM users WHERE login='maria'").get();
     const card = svc.buildCard(id);

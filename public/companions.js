@@ -101,7 +101,7 @@ document.addEventListener('click',async e=>{
  const counts=Object.fromEntries((await response.json()).map(x=>[x.choice,x.n]));
  const total=Object.values(counts).reduce((a,b)=>a+b,0);
  const rows=Object.keys(names).map(id=>({id,n:counts[id]||0})).sort((a,b)=>b.n-a.n);
- area.innerHTML='<p>Всего голосов · '+total+'</p><small>Последний выбор в каждом браузере. Один человек может использовать несколько браузеров. В демо могут участвовать и сотрудники.</small>';
+ area.innerHTML='<p>Всего голосов · '+total+'</p><small>Последний выбор в каждом браузере. Один человек может использовать несколько браузеров. В демо могут участвовать и сотрудники, часть голосов внесена для примера.</small>';
  const csv=['Персонаж;Голоса;Доля (%)'];
  for(const {id,n} of rows){
  const pct=total?(n*100/total).toFixed(1).replace('.',','):'0';
