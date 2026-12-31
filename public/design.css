@@ -380,3 +380,8 @@ html.night{background-color:#10141d}
 @media(max-width:1279px){#app .topbar:has(.doctor-account) .guide.help-pill{width:44px;padding:0;justify-content:center;border-radius:50%}#app .topbar:has(.doctor-account) .guide-full{display:none}}
 @media(min-width:701px) and (max-width:1279px){#app .topbar:has(.doctor-account){column-gap:8px}#app .topbar:has(.doctor-account) .wire-mid{flex:1 1 0}}
 @media(min-width:901px) and (max-width:1099px){#app .topbar:has(.doctor-account) .wire-mid{display:none}#app .topbar:has(.doctor-account){column-gap:6px;padding-inline:14px}#app .topbar:has(.doctor-account) #live{margin-left:auto}#app .topbar .doctor-account{gap:4px}#app .topbar .doctor-account .menu>summary{padding-inline:8px}}
+#app .pat #appearance>summary{display:flex!important;padding:12px 18px!important}
+#app .pat #appearance>summary::after{position:static;line-height:inherit}
+#app .pat #appearance>summary #palette-name{margin-left:-6px}
+#app .doc .plist .newmsg{order:3}
+@media(min-width:1024px){#app .doc #patients{max-height:calc(100dvh - 176px)}}
