@@ -394,3 +394,26 @@ html.night{background-color:#10141d}
 .call-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:10px}
 .call-form label{display:grid;gap:4px}.call-form :is(input,select){min-height:44px}.call-form #call-min{width:88px}.call-form .grow{flex:1 1 220px}
 #app .pat .my-contacts{padding:16px 18px;margin:0 0 14px}#app .pat .my-contacts:before{display:none}#app .pat .my-contacts h3{margin:0 0 10px}.my-contacts b .nowrap,.contacts .nowrap{color:inherit}
+
+/* ---- Ровные выборы: одинаковая рамка, содержимое точно посередине ---- */
+#app .chip,dialog .chip{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--edge-strong);line-height:1.3;text-align:center}
+#app .chip.on,dialog .chip.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+#app .chip.severe.on,dialog .chip.severe.on{border-color:var(--crit);box-shadow:inset 0 0 0 1px var(--crit)}
+#app .ux-picks.horizontal button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.ux-picks i{flex:none;margin:0}
+#app .ux-picks:not(.horizontal) button{display:grid;gap:4px;align-content:center}
+.ux-picks small{margin:0}
+@media(max-width:374px){#app .sos-btn{padding-inline:12px;gap:8px;font-size:calc(15px * var(--reader,1))}}
+@media(max-width:1023px){
+ .builder .widgets-list>[data-move]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .builder .widgets-list>[data-move]>label{display:flex;align-items:center;gap:8px;margin:0;line-height:1.3}.builder .widgets-list input{flex:none;margin:0}
+ .builder .widgets-list>[data-move]>div{display:flex;gap:6px}
+ .builder .widgets-list button{display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;min-width:44px;font-size:14px}
+ .builder .widgets-list [data-width]{min-width:92px}
+}
+#app .pat .sos-line .sos-btn{width:min(100%,calc(340px * var(--reader,1)))}
+.enlarged #app .sos-btn{flex-direction:column;gap:4px}
+#app .btn.tool{justify-content:center;text-align:center}
+.enlarged #app .btn.tool{flex-wrap:wrap}
+.qrow i{flex:none;min-width:auto!important;margin-left:8px}
+.enlarged .route-nav button{position:relative}.enlarged .route-nav em{position:absolute;top:2px;right:18%;line-height:1}

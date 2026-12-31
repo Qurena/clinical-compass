@@ -1,5 +1,6 @@
 // Демо-данные: год работы вымышленных пациентов и врача с сервисом. Выполняется один раз на базе с демо-пациентами.
-// Всё отсчитывается назад от даты первого запуска. Записи посетителей демо не меняются: история ложится раньше них.
+// Всё отсчитывается назад от дня запуска. На уже работающей базе исходные записи сценариев (сделанные до её создания)
+// сдвигаются к этому дню, а всё, что внесли посетители демо, остаётся как было.
 // Открытые сигналы, последний опросник и диагноз сценариев не трогаем, иначе сломаются показы.
 import { createHash } from 'node:crypto';
 import { day, DAY, offset } from '../public/card-template.js';
@@ -116,7 +117,8 @@ export function makeCalls(db) {
 }
 
 export function seedHistory(db) {
-  const start = db.prepare("SELECT MIN(ts) t FROM audit WHERE action='seed'").get().t;
+  const seeded = db.prepare("SELECT MIN(ts) t FROM audit WHERE action='seed'").get().t, seededMeds = db.prepare("SELECT MIN(ts) t FROM audit WHERE action='seed_meds'").get().t;
+  const start = seeded && Date.now();
   const doctor = db.prepare("SELECT id FROM users WHERE login='doctor'").get();
   if (!start || !doctor || db.prepare("SELECT 1 FROM audit WHERE action='seed_history'").get()) return;
   const today = day(start), run = (sql, ...a) => Number(db.prepare(sql).run(...a).lastInsertRowid);
@@ -131,6 +133,16 @@ export function seedHistory(db) {
       const row = db.prepare('SELECT p.* FROM patients p JOIN users u ON u.id=p.user_id WHERE u.login=?').get(login);
       if (!row) continue;
       const pid = row.user_id, who = 'patient:' + pid;
+      const origin = login === 'sergey' && seededMeds ? seededMeds : seeded, late = today - day(origin), own = new Set();
+      for (const [table, ...cols] of [['diary', 'ts'], ['sppvr_results', 'ts'], ['scale_results', 'ts'], ['visits', 'ts'], ['messages', 'ts'], ['prescriptions', 'started_ts', 'stopped_ts'], ['med_items', 'started_ts', 'stopped_ts'], ['med_log', 'ts']])
+        for (const o of db.prepare(`SELECT * FROM ${table} WHERE patient_id=? AND ${cols[0]}<=?`).all(pid, origin)) {
+          if (table === 'diary') own.add(o.id);
+          if (late) for (const c of cols) if (o[c] && o[c] <= origin) run(`UPDATE ${table} SET ${c}=? WHERE id=?`, o[c] + late * DAY, o.id);
+        }
+      if (late) for (const o of db.prepare('SELECT m.* FROM med_intake m JOIN med_items i ON i.id=m.item_id WHERE i.patient_id=? AND m.d<? ORDER BY m.d DESC').all(pid, day(origin))) {
+        run('DELETE FROM med_intake WHERE item_id=? AND d=?', o.item_id, o.d);
+        run('INSERT OR IGNORE INTO med_intake VALUES (?,?,?,?)', o.item_id, o.d + late, o.taken, o.planned);
+      }
       const note = (ts, uid, action, detail) => journal.push([ts, uid, action, who, typeof detail === 'object' && detail ? JSON.stringify(detail) : detail]);
       const profile = { ...JSON.parse(row.profile), phone: x.phone, contact: x.contact, next_visit: new Date((today + x.next) * DAY).toISOString().slice(0, 10) };
 
@@ -156,7 +168,7 @@ export function seedHistory(db) {
           JSON.stringify([3, 9, 12].includes(d) || dice(login, d, 'se') < 0.08 ? [x.complaints[Math.floor(dice(login, d, 'sk') * x.complaints.length)]] : []), text);
       }
       // записи исходных сценариев: ровная линия становится живой, доза и жалобы остаются
-      for (const r of db.prepare('SELECT id, ts, note FROM diary WHERE patient_id=? AND ts>? AND ts<=?').all(pid, start - x.until * DAY, start)) {
+      for (const r of db.prepare('SELECT id, ts, note FROM diary WHERE patient_id=? AND ts>? AND ts<=?').all(pid, start - x.until * DAY, start).filter((o) => own.has(o.id))) {
         const d = today - day(r.ts), [mood, anxiety, sleep] = login === 'sergey' ? [] : values(d);
         if (mood) run('UPDATE diary SET mood=?, anxiety=?, sleep_hours=? WHERE id=?', mood, anxiety, sleep, r.id);
         if (!r.note && x.notes[d]) run('UPDATE diary SET note=? WHERE id=?', x.notes[d], r.id);
@@ -194,6 +206,7 @@ export function seedHistory(db) {
       // лекарства и БАДы с отметками приёма
       const meds = JSON.parse(row.meds);
       for (const [name, dose, kind, per, from, to, by] of x.meds) {
+        if (to === null && db.prepare('SELECT 1 FROM med_items WHERE patient_id=? AND name=? AND stopped_ts IS NULL').get(pid, name)) continue;   // уже ведёт посетитель демо
         const end = to === null ? null : at(to, '12:00');
         const id = run('INSERT INTO med_items(patient_id,name,dose,kind,per_day,prn,source,started_ts,stopped_ts) VALUES (?,?,?,?,?,?,?,?,?)', pid, name, dose, kind, per, per ? 0 : 1, by, at(from, '12:00'), end);
         const log = (action, detail, ts) => run('INSERT INTO med_log(patient_id,item_id,ts,by_role,action,detail) VALUES (?,?,?,?,?,?)', pid, id, ts, by, action, detail);
@@ -203,7 +216,7 @@ export function seedHistory(db) {
         if (name === 'Витамин D' && to === null) { run('UPDATE med_log SET detail=? WHERE item_id=?', '500 МЕ', id); log('dose', '500 МЕ → 1000 МЕ', at(8, '12:00')); }
         if (per) for (let d = from; d >= Math.max(1, to ?? 1); d--) if (dice(login, name, d) > 0.07) run('INSERT INTO med_intake VALUES (?,?,?,?)', id, today - d, dice(login, name, d, 'n') < 0.12 ? per - 1 : per, per);
       }
-      if (login === 'igor') for (const what of ['таблетка для сна', 'от давления']) meds.push({ name: `Название неизвестно (${what})`, classes: [], known: false, source: 'patient' });
+      if (login === 'igor' && !meds.some((m) => /неизвестн/.test(m.name))) for (const what of ['таблетка для сна', 'от давления']) meds.push({ name: `Название неизвестно (${what})`, classes: [], known: false, source: 'patient' });
       for (const [a, b] of x.rx || []) run("INSERT INTO prescriptions(patient_id,drug,status,started_ts,confirmed_by,stopped_ts) VALUES (?,'aviandr','stopped',?,?,?)", pid, at(a, '12:25'), doctor.id, at(b, '10:45'));
       run('UPDATE patients SET profile=?, meds=?, source=? WHERE user_id=?', JSON.stringify(profile), JSON.stringify(meds), x.source, pid);
 

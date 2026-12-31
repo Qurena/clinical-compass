@@ -351,7 +351,7 @@ export function makeService(db) {
         gad7: scales.gad7[0] ? scales.gad7[0].total : null,
         on_therapy: !!rx, adherence: adhOf(diary).pct, referral: ref.level,
         color: ['none', 'yellow', 'orange', 'red'][state],
-        lastMessage: db.prepare("SELECT MAX(id) AS id FROM messages WHERE patient_id=? AND from_role='patient' AND ts >= COALESCE((SELECT MIN(ts) FROM audit WHERE action='seed'),0)").get(pid).id,
+        lastMessage: db.prepare("SELECT MAX(id) AS id FROM messages WHERE patient_id=? AND from_role='patient' AND ts >= COALESCE((SELECT MAX(ts) FROM audit WHERE action IN ('seed','seed_history')),0)").get(pid).id,
         open_alerts: oa.map((a) => ({ id: a.id, severity: a.severity, title: a.title, created_ts: a.created_ts, repeat_ts: a.repeat_ts, escalated: !!a.escalated }))
       };
     }).sort((a, b) => (RANK[b.color] || 0) - (RANK[a.color] || 0) || b.open_alerts.length - a.open_alerts.length);
